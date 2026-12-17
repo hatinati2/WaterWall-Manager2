@@ -480,7 +480,7 @@ function App() {
             <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state === "active"} onClick={() => void runCoreAction("start")}>
               Start
             </button>
-            <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state !== "active"} onClick={() => void runCoreAction("stop")}>
+            <button type="button" className="secondary-button" disabled={coreBusy || (coreStatus.service_state !== "active" && !coreStatus.service_enabled)} onClick={() => void runCoreAction("stop")}>
               Stop
             </button>
             <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state === "unavailable"} onClick={() => void runCoreAction("restart")}>
@@ -612,12 +612,12 @@ function App() {
             <div className="form-section-title local-section">
               <span className="step-number">2</span>
               <div>
-                <h3>Where will your local application connect?</h3>
-                <p>Manager 2 binds this listener to 127.0.0.1 by default.</p>
+                <h3>Which local port should the Client application use?</h3>
+                <p>This setting belongs to the Client side, even when you are configuring Server B.</p>
               </div>
             </div>
             <label className="field compact-field">
-              <span>Local application port</span>
+              <span>Client-side application port</span>
               <input
                 inputMode="numeric"
                 type="number"
@@ -639,16 +639,6 @@ function App() {
               </span>
             </div>
           </form>
-
-          {connectionError && (
-            <div className="alert error-alert" role="alert">
-              <strong>API connection problem</strong>
-              <span>{connectionError}</span>
-              <button type="button" className="inline-link" onClick={() => setTab("logs")}>
-                Open Logs &amp; Diagnostics
-              </button>
-            </div>
-          )}
 
           {result && (
             <section className={result.ok ? "result-card success-result" : "result-card error-result"}>

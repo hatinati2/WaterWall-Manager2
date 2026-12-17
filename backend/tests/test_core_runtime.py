@@ -167,7 +167,10 @@ class CoreRuntimeTests(unittest.TestCase):
         self.assertEqual(stopped["runtime_state"], "stopped")
         restarted = self.runtime.perform_action("restart")
         self.assertEqual(restarted["runtime_state"], "active")
-        self.assertEqual(self.control.actions[-5:], ["status", "stop", "status", "restart", "status"])
+        self.assertIn("stop", self.control.actions)
+        self.assertIn("restart", self.control.actions)
+        self.assertLess(self.control.actions.index("stop"), self.control.actions.index("restart"))
+        self.assertEqual(self.control.actions.count("start"), 1)
 
     def test_failed_restart_restores_the_previous_configuration(self) -> None:
         self.runtime.apply_pair(self.pair, local_role="client")

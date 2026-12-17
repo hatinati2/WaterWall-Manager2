@@ -55,13 +55,13 @@ def validate_peer_package(package: Any) -> tuple[str, dict[str, Any], dict[str, 
     """Validate a package by regenerating its exact pair through the audited Recipe."""
     if not isinstance(package, dict) or set(package) != _ALLOWED_PACKAGE_KEYS:
         raise CoreRuntimeError("invalid_core_package")
-    if package.get("schema_version") != 1:
+    if type(package.get("schema_version")) is not int or package.get("schema_version") != 1:
         raise CoreRuntimeError("invalid_core_package")
     if package.get("recipe") != {"id": RECIPE_ID, "version": RECIPE_VERSION}:
         raise CoreRuntimeError("invalid_core_package")
 
     target_role = package.get("target_role")
-    if target_role not in _ALLOWED_ROLES:
+    if not isinstance(target_role, str) or target_role not in _ALLOWED_ROLES:
         raise CoreRuntimeError("invalid_core_package")
 
     configs = package.get("configs")
