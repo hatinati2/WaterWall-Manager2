@@ -131,7 +131,7 @@ Persian is used in the separate GitHub documentation area under `docs/fa/`. The 
 
 The owner expects Manager 2 to be easy for ordinary users. Requiring a separate manual WaterWall Core installation is unacceptable friction. On supported Linux architectures, the normal Manager 2 installer must install the panel and the official Core together, verify the release checksum and executable version, and show Core status in the authenticated UI. Do not send users to a separate Core installation guide during normal setup.
 
-The first integrated release pins an official Core release and checksum per supported architecture. A separate manual Core guide may remain as a recovery/advanced reference, but it is not part of the ordinary Manager 2 installation journey. Installing Core must not silently open firewall ports, change routes/sysctl/interfaces, or activate a tunnel. Core runtime configuration and service activation must be explicit, backed by an audited Recipe and validated against the exact installed binary.
+The first integrated release pins official Core v1.6.4 and its published checksum for Linux x64 and ARM64. A separate manual Core guide remains only as a recovery/advanced reference. Installing Core does not silently open firewall ports or change routes/sysctl/interfaces. The current Manager 2 panel now applies an allowlisted Recipe to the explicitly selected local endpoint, starts its managed Core service, exports a validated partner package, imports it on the other Manager 2 installation, and provides local Start/Stop/Restart controls. A privileged UID-checked Unix-socket broker accepts only those fixed service actions; the panel itself has no sudo permission.
 
 ## A5. Mandatory panel URL and deployment contract — owner decision (2026-12-17)
 

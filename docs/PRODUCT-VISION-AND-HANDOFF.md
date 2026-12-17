@@ -762,7 +762,7 @@ Then:
 
 The normal Manager 2 installation must install the panel and the official WaterWall Core together. A separate manual Core installation is unacceptable friction for ordinary users. Pin a specific official Core release per supported architecture, verify its published SHA-256 digest and executable version before installation, and show its installed version/status in the authenticated panel. The separate manual Core guide may remain only as an optional recovery/advanced reference.
 
-Installing Core does not mean a tunnel is configured or running. The current preview installs the binary and reports its version, but it does not yet write a generated Recipe into a Core runtime, start a Core service, deploy the other endpoint, or claim working application traffic. Runtime activation must be explicit, backed by an audited Recipe and validated against the exact installed Core binary. Never open firewall ports or change routes/sysctl/interfaces as a side effect of installation.
+Installing Core does not by itself mean a tunnel is configured or running. The current panel explicitly applies an allowlisted Recipe to the chosen local endpoint, writes the corresponding Core configuration, and starts the managed local Core service. It can export a strictly validated partner package for the other Manager 2 installation to import; it does not yet deploy that package remotely through an SSH Agent. The panel offers Start/Stop/Restart only for its own local Core service. Never open firewall ports or change routes/sysctl/interfaces as a side effect of install or apply.
 
 The first integrated release pins official WaterWall Core v1.6.4 for Linux x64 and ARM64, and verifies the official release SHA-256 and executable version.
 
