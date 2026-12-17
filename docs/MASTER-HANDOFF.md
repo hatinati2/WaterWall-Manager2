@@ -55,18 +55,31 @@ Not yet implemented/proven:
 
 Do not conflate Core service startup with real remote-network reachability. CI proves the pinned Core binary accepts this Recipe and carries actual TCP application data in isolated tests. It does not prove a production two-VPS deployment. Do not expose the HTTP panel to untrusted networks. PR #1 is merged; do not claim remote-host acceptance until an isolated two-host network test has actually been run.
 
-## Pending feature update — `feat/public-client-listener` (not merged yet)
+## Implemented update — Recipe 1.1.0 (PR #4 merged)
 
-The current implementation work is extending the encrypted TCP Recipe to support public service entry points without hardcoding either endpoint's listener bind address or any port value:
+The public-entry listener update is merged into `main`:
+- PR: [#4 — Allow configurable public listeners on both tunnel endpoints](https://github.com/hatinati2/WaterWall-Manager2/pull/4)
+- Merge commit: `ce66873b700085e75f8f0471dd8ee20366529539`
+- Recipe version: `1.1.0`
 
-- Recipe version 1.1.0 adds explicit Client listener bind address and Server WaterWall listener bind address inputs. Each accepts an IP literal, including wildcard (`0.0.0.0` / `::`), loopback, or a specific local interface IP.
-- The Client public-entry port, Server WaterWall transport port, and final destination service port remain independent user-entered values. A use case may intentionally select the same public-entry and final-service port, while keeping the inter-Core transport port separate.
-- The UI leaves all address/port fields blank instead of preselecting values such as `127.0.0.1`, `1080`, or `9443`.
-- Wildcard addresses are valid listener bind addresses, but not valid connector destinations. A final service connector must use a concrete IP/hostname reachable from the destination server; this is a bind/routing semantic, not a hardcoded loopback requirement.
-- Canonical partner-package validation regenerates the pair with both explicit bind addresses. CI fixtures use documentation-only values and loopback; no user's actual IP, hostname, private panel path, credentials, or service port belongs in repository content.
-- This remains repository-only work until merged and installed by the owner. It does not modify either live VPS, firewall, service, or traffic.
+Implemented behavior:
+- The Client listener bind address and port are explicit user inputs.
+- The Server WaterWall listener bind address and transport port are also explicit user inputs. Neither endpoint is forced to `127.0.0.1`, `0.0.0.0`, or any particular numeric port.
+- The public Client entry port and final service destination port are separate fields and may intentionally be equal. The inter-Core WaterWall transport port remains independent.
+- All address and port inputs start blank in the panel. Listener ports must be 1024-65535 for the restricted service account; the final TCP service port may be 1-65535.
+- Both listener bind fields accept explicit IP literals, including wildcard (`0.0.0.0` / `::`), loopback, and specific local interface addresses. Wildcard addresses remain invalid as connector destinations; the final service address must be a concrete reachable IP/hostname.
+- Canonical partner-package validation regenerates the pair with both selected listener bind addresses, preventing import from silently reverting to defaults.
+- Unit tests cover independently selected bind addresses, matching public-entry/final-service ports, partner import validation, and the Core roundtrip fixtures.
 
-Once this branch is merged, recheck all CI jobs and update the verified implementation snapshot above. Do not describe the new behavior as present on the already-installed VPSs until the updated application has been installed there and validated.
+CI evidence:
+- PR workflow [50139808924](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50139808924) passed backend tests, frontend build, and installer smoke.
+- The second PR run [50139832802](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50139832802) also passed all three jobs.
+- The post-merge run [50140263752](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50140263752) also passed all three jobs.
+
+Privacy and deployment boundaries:
+- Repository fixtures and docs use reserved documentation values or placeholders only. Never copy a user's live IP, hostname, port, panel path, username, credential or raw config into source, tests, screenshots, logs or docs.
+- This merge changes the repository only. It does not update an already installed VPS panel, modify a live Core service, or change any firewall/network setting.
+- Do not tell the owner that the updated form is available on an existing VPS until a safe upgrade path is available and the update is explicitly applied and verified on that host.
 
 # PART A — THE MOST IMPORTANT PRODUCT REQUIREMENT
 
