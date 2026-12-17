@@ -971,3 +971,14 @@ A follow-up feature is being prepared on branch `feat/manage-current-tunnel`, ba
 - CI must pass before this branch is marked ready or merged.
 - Existing live installations are not changed by the feature branch or CI.
 - The delete operation is strictly scoped to the four Manager 2 runtime files and the existing Manager 2 Core unit action.
+
+
+---
+
+## Two-host acceptance preparation — 2026-12-18
+
+- README installation/update instructions were merged by PR #10 at commit 8d7b187f34b5bf8fb4ef1f46360a6ddf993d127f.
+- The next acceptance milestone is validation on two separate disposable hosts across a controlled, routable network. Existing CI tests run on one GitHub Actions runner and use loopback; they must not be described as a two-host test.
+- The two-host acceptance kit is being added as a bounded TCP echo/probe helper plus English and Persian operator runbooks. The echo service binds only to an explicitly selected loopback address. Probe destination address, destination port, connection count and payload size are explicit operator inputs. The helper does not edit firewall rules, routes, services or Core configurations.
+- The runbook's result is not claimed until an operator actually runs it on two independent disposable hosts and records non-secret evidence. The owner's existing VPS installations are not test targets without separate explicit authorization.
+- Keep the manual Partner package transfer/import flow as the tested procedure. This work does not introduce Agent pairing, automatic remote deployment, firewall management, multi-tunnel support, or any production qualification.

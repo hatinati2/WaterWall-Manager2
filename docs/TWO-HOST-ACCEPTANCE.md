@@ -1,0 +1,118 @@
+# Disposable Two-Host Acceptance Test
+
+## Purpose and evidence boundary
+
+This procedure verifies the currently supported Manager 2 partner-package workflow across **two independent disposable Linux hosts** and a controlled, routable network. It uses the real installed WaterWall Core processes and sends byte-exact application payloads through the selected Recipe.
+
+This procedure is not a CI test and has **not** been run as part of this repository change. The existing GitHub Actions integrations run on one runner and use loopback; they are not evidence of two independent machines, public-WAN reachability, provider firewall behavior, or production readiness.
+
+Use only fresh test hosts that do not carry production traffic. Do not run this procedure on the owner's existing VPS installations or any other live server without separate, explicit authorization for the exact hosts and actions.
+
+## Requirements
+
+- Two separate disposable Ubuntu 24.04 or newer hosts, called **Server A** and **Server B**.
+- Supported Linux x64 or ARM64 architecture on each host.
+- Manager 2 and its pinned official WaterWall Core installed independently on both hosts.
+- Administrator access to both panels through trusted source IPs or a private VPN. The panel URL remains direct HTTP by IP; HTTP does not encrypt credentials or session cookies.
+- A controlled network path from Server A to the selected WaterWall listener on Server B.
+- A test-only TCP port selected by the operator on each endpoint. Listener ports must be in the supported unprivileged range.
+- A private transfer channel for the partner package. The package contains shared encryption material and must not be uploaded to a public issue or repository.
+
+Manager 2 does not open firewall ports or change routes. Before testing, an operator must make only the selected WaterWall listener reachable from Server A, preferably allowing only Server A's source address. Keep both management panel ports restricted to administrator source IPs.
+
+## Prepare a loopback-only test service on Server B
+
+The test helper is included in the repository at:
+
+/opt/waterwall-manager2/source/scripts/tests/tcp_payload_probe.py
+
+Use that installed path after confirming it exists. Alternatively, use the same file from a trusted checkout of this repository.
+
+Choose a loopback bind address and a free test-service port on Server B. The helper rejects non-loopback bind addresses, so the temporary echo service cannot be exposed on a public interface.
+
+On Server B, set the values to the choices made for this disposable test, then start the echo service in a dedicated terminal:
+
+~~~bash
+TEST_SERVICE_BIND_ADDRESS='<chosen loopback address>'
+TEST_SERVICE_PORT='<chosen free TCP port>'
+
+python3 /opt/waterwall-manager2/source/scripts/tests/tcp_payload_probe.py \
+  serve \
+  --bind-address "$TEST_SERVICE_BIND_ADDRESS" \
+  --port "$TEST_SERVICE_PORT"
+~~~
+
+Keep this process running during the test. In the Server B panel, the **Final service address** and **Final service port** must point to this same loopback address and test-service port. Do not use wildcard addresses such as 0.0.0.0 or :: as the connector destination; those are listener bind addresses, not destinations.
+
+## Configure and test the standard encrypted TCP Recipe
+
+1. In the Server A panel, open **New Tunnel**, choose local role **Client**, and select **Standard encrypted forwarding**.
+2. Enter the routable address of Server B and the operator-selected WaterWall listener port on B.
+3. Choose the Server listener bind address and port on B. The bind address is operator-selected; allow only Server A through the surrounding network policy.
+4. Set **Final service address/port** to the loopback echo service started on Server B.
+5. Choose the Client listener bind address and port on A. For this test, a loopback bind on A is recommended because the probe runs locally on A.
+6. Select **Apply & Start on This Server** on A.
+7. Download the partner package and transfer it privately to B.
+8. In the Server B panel, import the partner package. Confirm that the local Core service reports active on both panels.
+
+On Server A, run the payload probe against the Client listener configured above. Set every value explicitly:
+
+~~~bash
+PROBE_SCRIPT='/opt/waterwall-manager2/source/scripts/tests/tcp_payload_probe.py'
+CLIENT_TEST_ADDRESS='<Client listener address reachable from this test process on A>'
+CLIENT_TEST_PORT='<Client listener port selected on A>'
+TEST_CONNECTIONS='<number of simultaneous test connections>'
+TEST_PAYLOAD_BYTES='<payload size in bytes per connection>'
+
+python3 "$PROBE_SCRIPT" probe \
+  --target-address "$CLIENT_TEST_ADDRESS" \
+  --target-port "$CLIENT_TEST_PORT" \
+  --connections "$TEST_CONNECTIONS" \
+  --payload-bytes "$TEST_PAYLOAD_BYTES"
+~~~
+
+A successful result prints PASS and confirms that every connection returned its exact binary payload. The probe limits each run to 32 concurrent TCP connections and 1 MiB per connection. For the standard Recipe, start with one connection, then optionally repeat with several concurrent connections.
+
+## Repeat with Mux + Encryption
+
+After completing the standard Recipe test:
+
+1. Remove the local tunnel from both disposable panels using **Remove tunnel from this server**. Confirm that each local Core is no longer configured.
+2. Create a new tunnel on A and select **Multiplex concurrent connections (Mux)**. Keep the same operator-selected endpoints and test-service destination.
+3. Apply on A, transfer the newly generated partner package privately, and import it on B.
+4. Run the same payload probe with a connection count greater than one. For example, use 16 simultaneous connections if that fits the test host resources; select the value explicitly.
+
+Both sides must use the same Recipe. The partner package generated for one Recipe must not be reused for another.
+
+## Restart and recovery checks
+
+On disposable hosts only, restart one local Core service at a time using its own panel's **Restart** control. Wait for the panel to report active, then rerun the payload probe. Repeat on the other host.
+
+For a controlled negative test, stop the Server B Core service and confirm that the payload probe fails. Start it again and confirm that the same probe passes. Do not perform this interruption on production services.
+
+The panel's active service state is not, by itself, proof of application traffic. Record the payload-probe result separately.
+
+## Cleanup
+
+1. Remove the local tunnel from Server A's panel.
+2. Remove the local tunnel from Server B's panel.
+3. Stop the temporary echo service with Ctrl+C.
+4. Delete the transferred partner-package file from both hosts and from any temporary transfer location.
+5. Confirm that the selected test listeners are no longer active.
+
+## Record the result
+
+Record only non-secret evidence:
+
+- Date and test operator.
+- Manager 2 commit/version and installed Core version on each host.
+- Architecture of each host.
+- Recipe tested.
+- Number of concurrent connections and payload size.
+- Whether exact payload roundtrip passed before and after each restart.
+- Whether the controlled stop/recovery test behaved as expected.
+- Any provider/network limitations encountered.
+
+Do not record panel private paths, administrator credentials, partner packages, encryption secrets, session cookies, or raw Core configuration.
+
+A successful run of this procedure demonstrates the selected Recipe's application-payload roundtrip between the two tested disposable hosts and the tested network path only. It does not establish broad Internet reachability, sustained performance, scalability, security certification, or production readiness.
