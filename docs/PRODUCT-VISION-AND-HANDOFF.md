@@ -756,3 +756,10 @@ Then:
 7. Keep the owner informed immediately if GitHub access disappears.
 
 **The owner does not want another professional-only technical panel. The owner wants WaterWall's capabilities to become understandable and usable by ordinary people. That is the product.**
+
+
+## Owner decision — direct HTTP panel URL (2026-12-17)
+
+The installed panel URL must be `http://SERVER_IP:PORT/PRIVATE_PATH/`. This is mandatory: direct IP access, an explicitly selected free TCP port, a random installer-generated URL path, no mandatory domain/DNS, and no HTTPS requirement. The API, UI assets and downloads must all be mounted beneath this exact prefix. The private path must not appear in HTTP access logs.
+
+The installer must provision a single administrator, a strong password hash, a high-entropy Session signing secret, and a private environment file. Use Session cookies and CSRF checks. HTTP does not encrypt credentials or cookies; require a clear installer warning and document source-IP firewall allowlisting or trusted VPN use. Do not open firewall rules automatically.
