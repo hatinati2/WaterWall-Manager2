@@ -9,6 +9,7 @@
 - [فهرست مدل‌ها و وضعیت پشتیبانی آن‌ها](models/README.md)
 - [عیب‌یابی و آماده‌سازی گزارش مشکل](troubleshooting.md)
 - [آزمون پذیرش دو سرور مستقل و بررسی عبور payload](two-host-acceptance.md)
+- [پایهٔ امن Pairing بین دو سرور](pairing-foundation.md)
 
 ## آموزش مدل‌های تونل
 
