@@ -1,0 +1,158 @@
+"""Single-admin authentication primitives for the Manager 2 HTTP panel."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import time
+from typing import Any
+
+SESSION_COOKIE = "wwm2_session"
+CSRF_COOKIE = "wwm2_csrf"
+SESSION_TTL_SECONDS = 8 * 60 * 60
+_SCRYPT_N = 2**14
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+_PATH_PATTERN = re.compile(r"^/[A-Za-z0-9_-]{32,100}$")
+
+
+def hash_password(password: str, *, salt: bytes | None = None) -> str:
+    """Create a scrypt password hash for installer provisioning."""
+    if not isinstance(password, str) or len(password) < 12:
+        raise ValueError("Administrator password must contain at least 12 characters.")
+    if len(password.encode("utf-8")) > 1024:
+        raise ValueError("Administrator password is too long.")
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.scrypt(
+        password.encode("utf-8"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P, dklen=32
+    )
+    return "scrypt${}${}${}${}${}".format(
+        _SCRYPT_N,
+        _SCRYPT_R,
+        _SCRYPT_P,
+        base64.urlsafe_b64encode(salt).decode("ascii"),
+        base64.urlsafe_b64encode(digest).decode("ascii"),
+    )
+
+
+def verify_password(password: str, encoded: str | None) -> bool:
+    if not isinstance(password, str) or not encoded:
+        return False
+    try:
+        algorithm, n, r, p, salt_text, digest_text = encoded.split("$", 5)
+        if algorithm != "scrypt":
+            return False
+        n_value, r_value, p_value = int(n), int(r), int(p)
+        if n_value != _SCRYPT_N or r_value != _SCRYPT_R or p_value != _SCRYPT_P:
+            return False
+        salt = base64.urlsafe_b64decode(salt_text.encode("ascii"))
+        expected = base64.urlsafe_b64decode(digest_text.encode("ascii"))
+        if len(salt) != 16 or len(expected) != 32:
+            return False
+        actual = hashlib.scrypt(
+            password.encode("utf-8"), salt=salt, n=n_value, r=r_value, p=p_value, dklen=32
+        )
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError, UnicodeError):
+        return False
+
+
+def valid_username(username: str) -> bool:
+    return isinstance(username, str) and bool(_USERNAME_PATTERN.fullmatch(username))
+
+
+def get_base_path() -> str | None:
+    value = os.environ.get("WATERWALL_MANAGER2_BASE_PATH", "")
+    if os.environ.get("WATERWALL_MANAGER2_DEV_MODE") == "1" and not value:
+        return "/manager2"
+    return value if _PATH_PATTERN.fullmatch(value) else None
+
+
+def _secret() -> bytes | None:
+    value = os.environ.get("WATERWALL_MANAGER2_SESSION_SECRET", "")
+    try:
+        decoded = base64.urlsafe_b64decode(value.encode("ascii"))
+    except (ValueError, UnicodeError):
+        return None
+    return decoded if len(decoded) >= 32 else None
+
+
+def auth_ready() -> bool:
+    username = os.environ.get("WATERWALL_MANAGER2_ADMIN_USERNAME", "")
+    password_hash = os.environ.get("WATERWALL_MANAGER2_ADMIN_PASSWORD_HASH", "")
+    return (
+        valid_username(username)
+        and bool(password_hash)
+        and _secret() is not None
+        and get_base_path() is not None
+    )
+
+
+def verify_credentials(username: str, password: str) -> bool:
+    configured_username = os.environ.get("WATERWALL_MANAGER2_ADMIN_USERNAME", "")
+    username_ok = hmac.compare_digest(
+        username.encode("utf-8"), configured_username.encode("utf-8")
+    )
+    password_ok = verify_password(
+        password, os.environ.get("WATERWALL_MANAGER2_ADMIN_PASSWORD_HASH")
+    )
+    return username_ok and password_ok
+
+
+def _sign(payload: str) -> str:
+    secret = _secret()
+    if secret is None:
+        raise RuntimeError("Authentication is not provisioned.")
+    signature = hmac.new(secret, payload.encode("ascii"), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(signature).decode("ascii").rstrip("=")
+
+
+def issue_session() -> tuple[str, str]:
+    expires = int(time.time()) + SESSION_TTL_SECONDS
+    nonce = secrets.token_urlsafe(24)
+    payload = f"admin:{expires}:{nonce}"
+    token = base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii").rstrip("=")
+    csrf = secrets.token_urlsafe(32)
+    return f"{token}.{_sign(token)}", csrf
+
+
+def validate_session(token: str | None) -> bool:
+    if not token or "." not in token:
+        return False
+    payload, signature = token.rsplit(".", 1)
+    try:
+        if not hmac.compare_digest(_sign(payload), signature):
+            return False
+        decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).decode("ascii")
+        role, expires, nonce = decoded.split(":", 2)
+        return role == "admin" and bool(nonce) and int(expires) >= int(time.time())
+    except (ValueError, UnicodeError, RuntimeError):
+        return False
+
+
+def csrf_valid(cookie_value: str | None, header_value: str | None) -> bool:
+    return bool(cookie_value and header_value and hmac.compare_digest(cookie_value, header_value))
+
+
+def login_client_ref(client_key: str) -> str:
+    """Return a keyed, non-reversible client reference for login throttling."""
+    if not isinstance(client_key, str) or not client_key or len(client_key) > 255:
+        client_key = "unknown"
+    secret = _secret()
+    if secret is None:
+        raise RuntimeError("Authentication is not provisioned.")
+    message = b"WaterWall Manager 2 login client reference v1\x00" + client_key.encode("utf-8")
+    return hmac.new(secret, message, hashlib.sha256).hexdigest()
+
+
+def public_auth_state(*, authenticated: bool = False) -> dict[str, Any]:
+    return {
+        "configured": auth_ready(),
+        "authenticated": authenticated,
+        "authentication": "single-admin",
+        "session_ttl_seconds": SESSION_TTL_SECONDS,
+    }

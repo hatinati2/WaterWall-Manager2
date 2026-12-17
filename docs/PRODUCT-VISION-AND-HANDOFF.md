@@ -4,7 +4,7 @@
 **Repository:** https://github.com/hatinati2/WaterWall-Manager2  
 **Owner:** hatinati2  
 **Status date:** 2026-12-17  
-**Document language:** English for reliable machine interpretation. The initial product UI should be Persian-first and right-to-left unless the owner changes this.
+**Document language:** English for reliable machine interpretation. The product UI, installer, notifications, validation messages and logs must be English-only and left-to-right. Persian is reserved for separate guides under `docs/fa/`.
 
 > **Critical instruction:** Read this whole document before coding. The most important requirement is not merely modular code. The most important requirement is that Manager 2 must be dramatically easier to use than WaterWall-Manager (Manager 1). Manager 1 is the technical reference, not the user-experience template. Do not rebuild its expert-oriented complexity under a new name.
 
@@ -163,7 +163,7 @@ Once a goal is selected, show only the small set of tunnel methods known to impl
 A normal flow should be short and predictable:
 
 **Step 1 — Goal**  
-“What are you trying to achieve?” Use plain Persian (RTL) labels initially unless the owner chooses another default language.
+“What are you trying to achieve?” Use plain English (LTR) labels.
 
 **Step 2 — Servers**  
 Identify the two participating machines using neutral labels such as “Server A” and “Server B”, or user-provided names. Do not hard-code Iran/foreign, country, provider or geographic direction. Ask for addresses only when required. Explain which machine receives incoming traffic and which machine reaches the final local service.
@@ -332,9 +332,9 @@ Manager 2 must offer only known-valid Recipe topologies. New recipes are added i
 
 Do not hard-code Iran versus foreign server, country labels, providers, VPS brands or assumed network direction. The same Recipe should use neutral endpoint roles and user-provided addresses. A Recipe may be direction-specific if WaterWall semantics require it, but the UI must explain the actual data path.
 
-### 4.5 Persian-first UX
+### 4.5 English-only product UX
 
-Given the owner's working language and intended user audience, start with Persian labels and right-to-left layout unless explicitly changed. Keep protocol names as needed but explain them in accessible Persian. Avoid technical English labels scattered across beginner screens.
+All product UI copy must be English and left-to-right. Do not add Persian labels, RTL layout, or a product language selector. Put Persian explanations and tutorials in the separate GitHub documentation area under `docs/fa/`. Protocol names may remain in their official English form.
 
 ### 4.6 No unsupported time-to-complete claim
 
@@ -398,7 +398,7 @@ Do not add a generic remote shell or arbitrary command endpoint. Remote work mus
 
 ### 5.5 Security decisions not yet inherited from Manager 1
 
-Do not automatically copy every Manager 1 product constraint into Manager 2. In particular, revisit Manager 1's HTTP-only panel contract, fixed port defaults, one-admin setup and per-server deployment model. These may be changed in Manager 2 after an explicit product/security design decision.
+Do not automatically copy every Manager 1 product constraint into Manager 2. Fixed port defaults, one-admin setup and per-server deployment model must be evaluated against Manager 2's own requirements. The HTTP-only panel contract is not open for reconsideration: the explicit Manager 2 owner decision recorded below requires direct-IP HTTP access and forbids making HTTPS, a domain, DNS, or a reverse proxy mandatory.
 
 The security principles themselves remain mandatory: protect secrets, authenticate remote operations, do not expose private keys, do not use arbitrary root execution, and do not claim security properties that are not implemented.
 
@@ -542,7 +542,7 @@ Goals:
 - design one plain-language end-to-end journey;
 - identify exactly what information the user must enter;
 - decide which fields can be generated automatically;
-- define the Persian-first wording and RTL layout;
+- define clear English wording and LTR layout;
 - list the top novice confusions to prevent.
 
 Deliverables:
@@ -733,7 +733,7 @@ When tools are present, verify write capability with repository metadata or an a
 - Do not promise every WaterWall feature in the first release.
 - Do not introduce a plugin marketplace in the MVP.
 - Do not add arbitrary remote command execution.
-- Do not silently copy Manager 1 constraints such as HTTP-only or its exact per-server layout without reviewing the Manager 2 product requirements.
+- Do not silently copy Manager 1 constraints without reviewing Manager 2's product requirements. Manager 2's direct-IP HTTP-only panel contract is an explicit, mandatory owner decision and must not be changed.
 - Do not deploy to real hosts without explicit authorization.
 - Do not confuse CI/static validation with a working tunnel.
 
@@ -756,3 +756,27 @@ Then:
 7. Keep the owner informed immediately if GitHub access disappears.
 
 **The owner does not want another professional-only technical panel. The owner wants WaterWall's capabilities to become understandable and usable by ordinary people. That is the product.**
+
+
+## Owner decision — one-step panel + Core installation (2026-12-17)
+
+The normal Manager 2 installation must install the panel and the official WaterWall Core together. A separate manual Core installation is unacceptable friction for ordinary users. Pin a specific official Core release per supported architecture, verify its published SHA-256 digest and executable version before installation, and show its installed version/status in the authenticated panel. The separate manual Core guide may remain only as an optional recovery/advanced reference.
+
+Installing Core does not by itself mean a tunnel is configured or running. The current panel explicitly applies an allowlisted Recipe to the chosen local endpoint, writes the corresponding Core configuration, and starts the managed local Core service. It can export a strictly validated partner package for the other Manager 2 installation to import; it does not yet deploy that package remotely through an SSH Agent. The panel offers Start/Stop/Restart only for its own local Core service. Never open firewall ports or change routes/sysctl/interfaces as a side effect of install or apply.
+
+The first integrated release pins official WaterWall Core v1.6.4 for Linux x64 and ARM64, and verifies the official release SHA-256 and executable version.
+
+## Owner decision — direct HTTP panel URL (2026-12-17)
+
+The installed panel URL must be `http://SERVER_IP:PORT/PRIVATE_PATH/`. This is mandatory: direct IP access, an explicitly selected free TCP port, a random installer-generated URL path, no mandatory domain/DNS, and no HTTPS requirement. The API, UI assets and downloads must all be mounted beneath this exact prefix. The private path must not appear in HTTP access logs.
+
+The installer must provision a single administrator, a strong password hash, a high-entropy Session signing secret, and a private environment file. Use Session cookies and CSRF checks. HTTP does not encrypt credentials or cookies; require a clear installer warning and document source-IP firewall allowlisting or trusted VPN use. Do not open firewall rules automatically.
+
+
+## Implementation snapshot — 2026-12-17
+
+The current development branch contains the first encrypted TCP forwarding Recipe, an English-only LTR panel with a beginner Wizard and Logs & Diagnostics, a path-mounted single-admin HTTP API, and an Ubuntu 24.04+ installer. Persian guides live under `docs/fa/`. See the root README and `docs/DEVELOPMENT.md` for current branch details. The current Draft PR is not merged.
+
+The latest completed PR-head CI ([run 50119650360](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50119650360), commit `5fe94b5e50e8dd94973810ef1b6aa46a5ff9f970`) passed 60 backend unit tests, the frontend production build, and the complete isolated installer smoke test. The smoke test installs the pinned official Core v1.6.4 with the panel, verifies the published SHA-256 and executable version, authenticates to the private-path panel, applies the canonical pair, starts two independent Core processes under the restricted service account, transmits binary TCP data through the encrypted chain, verifies byte-exact echo, then exercises Start, Restart and Stop. The backend suite also tests a successful `/api/core/import` request using a separate second-panel runtime directory and a controlled service stub. This is not yet a full two-VPS deployment with two independent Manager 2 systemd installations or public-network reachability.
+
+The current panel workflow is role-first: apply Client or Server to the local Core, download the validated partner package, transfer it privately, import it in the other server's Manager2 panel, and manage the local Core service with Start/Stop/Restart. No SSH Agent or automatic remote endpoint deployment exists yet. The control broker uses a UID-checked Unix socket and fixed systemd actions; the panel itself has no sudo permission.

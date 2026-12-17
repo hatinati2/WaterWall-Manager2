@@ -1,0 +1,64 @@
+name: WaterWall Manager 2 checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Check installer shell syntax
+        run: |
+          for file in scripts/install.sh scripts/lib/*.sh scripts/tests/*.sh; do
+            bash -n "$file"
+          done
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Run backend unit tests
+        run: PYTHONPATH=backend python -m unittest discover -s backend/tests -v
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+      - name: Build English panel
+        working-directory: frontend
+        run: npm run build
+
+  installer-smoke:
+    needs: [backend-tests, frontend-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WATERWALL_MANAGER2_INSTALL_BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run isolated installer and panel smoke test
+        run: sudo env WATERWALL_MANAGER2_INSTALL_BRANCH="$WATERWALL_MANAGER2_INSTALL_BRANCH" bash scripts/tests/installer-smoke.sh

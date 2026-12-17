@@ -8,9 +8,41 @@
 **Official documentation source repository:** https://github.com/radkesvat/WaterWall-Docs
 **Owner:** hatinati2
 **Status date:** 2026-12-17
-**Language of this document:** English. Keep future project handoffs and technical notes in English unless the owner explicitly requests another language. The end-user product should initially be Persian-first and RTL.
+**Language policy:** Source code, product UI, installer, logs, notifications, validation errors, and generated application text must be English-only and left-to-right. Persian is reserved for user-facing documentation in `docs/fa/`. Keep technical handoffs in English.
 
 ---
+
+# Latest verified implementation snapshot — 2026-12-17
+
+The Manager 2 development branch is `feat/first-tcp-encrypted-forward-recipe`, in Draft PR #1, and is not merged into `main`.
+
+Implemented in the branch:
+- Fixed allowlisted Recipe registry and `tcp.encrypted-forward` generator for paired Client/Server configs.
+- Strict partner package schema that regenerates and validates the canonical Recipe pair before importing a target side.
+- Goal-first English/LTR panel with role selection, Apply & Start on this server, partner package download/import, Core status and local Start/Stop/Restart controls.
+- FastAPI API under the installer-generated private path; single-admin scrypt auth, signed session, CSRF, Host/Origin checks and bounded login throttling.
+- Local Core runtime configuration stored atomically with rollback of previous files if application/start fails.
+- Dedicated unprivileged Core systemd unit for the current `tcp.encrypted-forward` Recipe, plus a root-owned Unix-socket controller restricted to the Manager2 service UID and four fixed actions: status/start/stop/restart. The current Recipe uses ordinary TCP nodes and listener ports 1024 or higher. Recipes that need privileged ports or packet-level nodes such as `TunDevice` must declare and test their additional privileges separately; do not make all Core processes root by default. The panel itself has no sudo rule and retains `NoNewPrivileges=true`.
+- One-run Ubuntu 24.04+ installer that provisions panel and official WaterWall Core v1.6.4 (Linux x64/ARM64), verifies published SHA-256 and executable version, and creates the private panel path.
+- Secret-safe Logs & Diagnostics with manual sanitized export/copy.
+- Persian documentation under `docs/fa/`, linked from root README.
+
+Latest verified CI at PR head `fb5a7a0643e585b109f766723c2a2bf8b133ce1f`:
+- 59 backend tests passed.
+- Frontend production build passed.
+- Full installer smoke passed, including installation of pinned official Core, authentication, CSRF, private-path routing, diagnostics export and a real isolated two-Core TCP roundtrip.
+- The roundtrip runs two independent official v1.6.4 Core processes on one disposable Ubuntu runner, applies the canonical Recipe pair, transmits binary data through the encrypted TCP chain and verifies byte-for-byte echo. Start, Restart and Stop via the Manager2 API are exercised.
+- Latest fully successful PR-head workflow: [50119650360](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50119650360) at commit `5fe94b5e50e8dd94973810ef1b6aa46a5ff9f970` — backend (60 tests), frontend build, and installer smoke all succeeded.
+
+Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; restrict the panel port to trusted source IPs or use a private VPN. The random path is sensitive and Uvicorn access logging is disabled.
+
+Not yet implemented/proven:
+- Automatic SSH/Agent deployment of the partner endpoint. The user transfers the package to the second server and imports it in that server's Manager2 panel.
+- Real two-VPS end-to-end testing over public/provider networks; current successful data-path test is isolated loopback on a single disposable runner.
+- Long-duration health, performance, upgrade/uninstall qualification, persistent Diagnostics, or automatic remote support upload.
+- Any firewall, NAT, route, sysctl, interface or unrelated WaterWall service changes.
+
+Do not conflate Core service startup with real remote-network reachability. CI proves the pinned Core binary accepts this Recipe and carries actual TCP application data in the isolated test. It does not prove a production two-VPS deployment. Do not expose the HTTP panel to untrusted networks. Keep PR #1 unmerged until remote-host acceptance and review are complete.
 
 # PART A — THE MOST IMPORTANT PRODUCT REQUIREMENT
 
@@ -81,7 +113,46 @@ Normal users should not need to:
 
 **Complexity belongs inside the engine, not in the user's face.**
 
-## A3. Simple must not mean unsafe or technically dishonest
+## A3. Product language policy — owner decision (2026-12-17)
+
+The owner explicitly requires that **no Persian text appear anywhere in the installed software or product panel**.
+
+This applies to:
+- Panel navigation, labels, buttons, dialogs, tooltips and onboarding.
+- Installer and uninstall/upgrade interfaces.
+- API-returned user-visible messages, validation errors and notifications.
+- Logs, event messages, support reports and generated UI text.
+- Default config explanations and any text shown inside the application.
+
+All these surfaces use English and an LTR layout. Do not add a language selector or Persian localization to the product unless the owner explicitly changes this decision.
+
+Persian is used in the separate GitHub documentation area under `docs/fa/`. The root README links to that documentation. Every Manager 2 Recipe that becomes available must have a Persian installation/operation guide covering requirements, configuration, deployment steps, tests, troubleshooting and limitations. Do not publish a guide as ready for a model that is not implemented and tested; mark planned models clearly.
+
+## A4. One-step panel + Core installation — owner decision (2026-12-17)
+
+The owner expects Manager 2 to be easy for ordinary users. Requiring a separate manual WaterWall Core installation is unacceptable friction. On supported Linux architectures, the normal Manager 2 installer must install the panel and the official Core together, verify the release checksum and executable version, and show Core status in the authenticated UI. Do not send users to a separate Core installation guide during normal setup.
+
+The first integrated release pins official Core v1.6.4 and its published checksum for Linux x64 and ARM64. A separate manual Core guide remains only as a recovery/advanced reference. Installing Core does not silently open firewall ports or change routes/sysctl/interfaces. The current Manager 2 panel now applies an allowlisted Recipe to the explicitly selected local endpoint, starts its managed Core service, exports a validated partner package, imports it on the other Manager 2 installation, and provides local Start/Stop/Restart controls. A privileged UID-checked Unix-socket broker accepts only those fixed service actions; the panel itself has no sudo permission.
+
+## A5. Mandatory panel URL and deployment contract — owner decision (2026-12-17)
+
+The installed panel must always use the direct-IP HTTP URL shape:
+
+```text
+http://SERVER_IP:PORT/PRIVATE_PATH/
+```
+
+This is non-negotiable. Do not require a domain name, DNS record, reverse proxy, or HTTPS URL for the panel to be reachable. Use a user-selected free TCP port in 1024-65535 and an installer-generated random path (32-100 URL-safe characters). The path is sensitive and must not appear in ordinary HTTP access logs.
+
+The panel must be served directly by the Manager 2 HTTP service below that path. Static assets, API endpoints, login, downloads and SPA routes must all share the same prefix; paths outside the prefix return not found. The frontend build must use relative assets so the random path is generated at install time without rebuilding the UI.
+
+Provision one administrator account during installation. Store only a strong password hash, a high-entropy Session signing secret, and the random path in a root-owned private environment file. Use HttpOnly/SameSite session cookies and CSRF validation for state-changing API requests. Disable Uvicorn access logging so the private URL path is not recorded.
+
+**HTTP limitation:** HTTP does not encrypt passwords or Session cookies in transit. The random path is not encryption. The installer must clearly disclose this and must not silently open firewall rules. Documentation must tell operators to restrict the panel TCP port to trusted source IPs or use a private VPN/management network. Never claim transport confidentiality.
+
+The product UI and installer remain English-only. Persian instructions for the URL format, installation, and operations live under `docs/fa/`.
+
+## A6. Simple must not mean unsafe or technically dishonest
 
 A simple UI must never:
 - invent unsupported or invalid WaterWall topologies;
@@ -548,7 +619,7 @@ Exit criteria:
 ## Phase 3 — First complete beginner-first Wizard
 
 Build a real user-facing flow:
-- Persian-first and RTL initial design;
+- English-only and left-to-right product UI;
 - goal selection;
 - server information;
 - only essential recipe-specific inputs;
@@ -634,7 +705,7 @@ Exit criteria:
 
 - test with genuinely inexperienced users;
 - record successful completion rate, time, confusion, user mistakes and warning comprehension;
-- test browser/mobile layouts and Persian RTL;
+- test browser/mobile layouts and English LTR;
 - test install, upgrade, backup, restore, recovery and uninstall;
 - verify logs, API responses and diagnostics do not leak secrets;
 - publish a precise support/evidence matrix.
@@ -688,7 +759,7 @@ Generate high-entropy secrets locally when appropriate. Keep private keys at the
 
 ## G5. Security decisions for Manager 2 are not all inherited automatically
 
-Manager 1 has specific constraints (for example HTTP-only panel behavior, one-admin-per-installation, fixed product conventions and per-server Manager model). Do not silently copy all Manager 1 product constraints into Manager 2.
+Manager 1 has specific constraints (for example one-admin-per-installation, fixed product conventions and per-server Manager model). Do not silently copy those constraints into Manager 2. Manager 2's direct-IP HTTP-only panel contract is a separate, explicit owner decision in this handoff and must remain mandatory: do not switch the panel to HTTPS or require a domain, DNS, or reverse proxy.
 
 Review Manager 2 security requirements deliberately. However, strong authentication, secret protection, safe ownership boundaries, no arbitrary root execution and honest security claims are mandatory.
 
