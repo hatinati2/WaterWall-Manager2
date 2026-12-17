@@ -1,49 +1,90 @@
-# Local Development
+# Local Development and Panel Deployment
 
-Manager 2 currently has a local-only FastAPI API and an English React/Vite preview panel. It is not a production deployment package.
+Manager 2 currently includes a local development panel and an Ubuntu installer for a path-mounted HTTP panel. The installer does not install or manage the official WaterWall Core.
 
 ## Requirements
 
-- Python 3.12
-- Node.js 22 and npm
-- A local development machine
+- Python 3.11 or newer
+- Node.js 20 or newer and npm
+- Git
+- Ubuntu 24.04 or newer for the installer
 
-## Start the API
+## Local development
 
-From the repository root:
+From the repository root, create a Python environment and install the backend dependencies:
 
-\`\`\`bash
-python -m venv .venv
+~~~bash
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r backend/requirements.txt
-PYTHONPATH=backend uvicorn waterwall_manager2.api:app --host 127.0.0.1 --port 8000
-\`\`\`
+~~~
 
-The API binds to loopback only. Do not change the host to \`0.0.0.0\`: authentication, remote session management, CSRF protection, host ownership, and remote authorization have not been implemented.
+Start the API in local development mode:
 
-## Start the panel
+~~~bash
+WATERWALL_MANAGER2_DEV_MODE=1 PYTHONPATH=backend uvicorn waterwall_manager2.api:app --host 127.0.0.1 --port 8000
+~~~
 
 In another terminal:
 
-\`\`\`bash
+~~~bash
 cd frontend
 npm install
 npm run dev
-\`\`\`
+~~~
 
-Open \`http://127.0.0.1:5173\`.
+Open:
 
-The panel and all product messages are English-only and LTR. Persian installation and operating guides are kept separately in \`docs/fa/\`.
+~~~text
+http://127.0.0.1:5173/manager2/
+~~~
+
+Development mode is restricted to loopback clients and bypasses administrator login only for local testing. Never enable WATERWALL_MANAGER2_DEV_MODE on a remotely reachable service.
+
+## Production installation
+
+The supported production panel URL is:
+
+~~~text
+http://SERVER_IP:PORT/PRIVATE_PATH/
+~~~
+
+The URL uses a server IP address, an explicitly selected HTTP port, and an installer-generated random path. No domain or DNS record is required.
+
+On supported Ubuntu systems, run:
+
+~~~bash
+curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/install.sh | sudo bash
+~~~
+
+The installer checks required tools, asks for an unused TCP port, provisions one administrator account, generates a random path and session signing secret, builds the frontend, installs the backend into a virtual environment, creates a restricted systemd service, and checks its local health endpoint.
+
+To install a specific branch:
+
+~~~bash
+curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/install.sh | sudo env WATERWALL_MANAGER2_INSTALL_BRANCH=feat/first-tcp-encrypted-forward-recipe bash
+~~~
+
+The installer does not install operating-system packages, modify firewall rules, open ports, change routes, modify sysctl or network interfaces, install WaterWall Core, or alter existing WaterWall services.
+
+## HTTP security requirements
+
+The owner requires a direct HTTP URL. HTTP does not encrypt administrator passwords or session cookies in transit. A random path and administrator login do not encrypt HTTP traffic.
+
+Before remote use, restrict the selected TCP port to trusted administrator IP addresses at both the host firewall and the VPS/provider firewall. A private VPN or isolated management network is strongly recommended. The installer does not open the port automatically.
+
+The generated private URL path must be treated as sensitive. Uvicorn access logging is disabled so the path is not written to ordinary HTTP access logs. Do not paste the full URL into public GitHub Issues, screenshots, or support logs.
 
 ## Available preview features
 
-- Generate a matched Client and Server configuration for \`tcp.encrypted-forward\`.
-- Download either generated configuration as JSON.
-- View recent structured diagnostic events.
-- Filter events by severity.
-- Copy or download a sanitized diagnostics report for manual sharing.
+- English-only administrator login and panel UI.
+- Goal-first Wizard for the encrypted TCP forwarding Recipe.
+- Matched Client and Server configuration generation.
+- JSON downloads for both endpoint configurations.
+- Logs & Diagnostics with severity filters, event codes, component names, timestamps, and Request IDs.
+- Sanitized support report copy/download.
 
-Generated configs contain a shared secret and are held in browser memory until cleared or the page is closed. Store downloaded files securely.
+The generated configs contain a shared secret and are held in browser memory until cleared or the page is closed. Store downloaded files securely.
 
 ## Diagnostics scope
 
@@ -51,6 +92,25 @@ The initial diagnostic store is an in-memory ring buffer of up to 500 events. It
 
 The panel does not automatically transmit logs to a remote support service. The user must explicitly copy or download the sanitized report and send it through an approved private support channel.
 
-## Not production-ready
+## Production service commands
 
-Do not expose the API or Vite preview to a public network. The preview has no user authentication, multi-user access control, TLS termination, persistent log storage, installer, server agent, remote deployment, or live Core lifecycle management. No server is modified by this preview.
+~~~bash
+sudo systemctl status waterwall-manager2.service
+sudo journalctl -u waterwall-manager2.service -n 100 --no-pager
+sudo systemctl restart waterwall-manager2.service
+~~~
+
+HTTP access logging is disabled to avoid recording the private URL path. Application diagnostic events are separate and do not contain raw exception messages or configuration payloads.
+
+## Not yet implemented or proven
+
+- Automatic remote Core installation or deployment.
+- Exact installed-Core capability inspection.
+- Exact-binary configuration acceptance.
+- Real service startup, protocol handshake, application traffic, health, rollback, or performance tests.
+- Persistent diagnostic history; current events are held in memory.
+- Automatic remote support-report submission.
+- Multi-user authentication and role management.
+- A tested upgrade/uninstall workflow.
+
+Do not expose a development server publicly. The production server requires a valid installer path and configured single-admin authentication.
