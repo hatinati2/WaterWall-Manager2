@@ -195,6 +195,71 @@ class CoreRuntimeTests(unittest.TestCase):
         saved = json.loads((self.runtime.runtime_dir / "tunnel.json").read_text(encoding="utf-8"))
         self.assertEqual(saved, self.pair["server"])
 
+    def test_managed_tunnel_returns_editable_fields_without_secrets_or_raw_config(self) -> None:
+        self.runtime.apply_pair(self.pair, local_role="client")
+        managed = self.runtime.read_managed_tunnel()
+        self.assertIsNotNone(managed)
+        assert managed is not None
+        self.assertEqual(managed["recipe_id"], "tcp.encrypted-forward")
+        self.assertEqual(managed["local_role"], "client")
+        self.assertEqual(managed["client_listen_address"], "0.0.0.0")
+        self.assertEqual(managed["local_port"], 25001)
+        self.assertEqual(managed["server_listen_address"], "0.0.0.0")
+        self.assertEqual(managed["server_address"], "203.0.113.44")
+        self.assertEqual(managed["server_port"], 25002)
+        self.assertEqual(managed["destination_address"], "127.0.0.1")
+        self.assertEqual(managed["destination_port"], 22)
+        serialized = json.dumps(managed)
+        self.assertNotIn("password", serialized)
+        self.assertNotIn("salt", serialized)
+        self.assertNotIn("nodes", serialized)
+
+    def test_delete_stops_core_and_removes_only_managed_tunnel_files(self) -> None:
+        self.runtime.apply_pair(self.pair, local_role="client")
+        runtime_dir = self.runtime.runtime_dir
+        logs = runtime_dir / "logs"
+        libs = runtime_dir / "libs"
+        logs.mkdir()
+        libs.mkdir()
+        (logs / "core.log").write_text("keep diagnostics", encoding="utf-8")
+        (libs / "module.bin").write_bytes(b"keep core support data")
+
+        removed = self.runtime.delete_configuration()
+
+        self.assertTrue(removed["deleted"])
+        self.assertEqual(removed["tunnel"]["recipe_id"], "tcp.encrypted-forward")
+        self.assertFalse(removed["status"]["configured"])
+        self.assertEqual(removed["status"]["runtime_state"], "not_configured")
+        self.assertEqual(self.control.active_state, "inactive")
+        for filename in ("tunnel.json", "core.json", "peer.json", "runtime-state.json"):
+            self.assertFalse((runtime_dir / filename).exists())
+        self.assertEqual((logs / "core.log").read_text(encoding="utf-8"), "keep diagnostics")
+        self.assertEqual((libs / "module.bin").read_bytes(), b"keep core support data")
+        self.assertIn("stop", self.control.actions)
+
+    def test_delete_failure_keeps_configuration_and_restores_active_service(self) -> None:
+        self.runtime.apply_pair(self.pair, local_role="server")
+        runtime_dir = self.runtime.runtime_dir
+        before = {
+            filename: (runtime_dir / filename).read_bytes()
+            for filename in ("tunnel.json", "core.json", "peer.json", "runtime-state.json")
+        }
+        self.control.fail_next = "stop"
+
+        with self.assertRaises(CoreRuntimeError) as error:
+            self.runtime.delete_configuration()
+
+        self.assertEqual(error.exception.code, "core_stop_failed")
+        self.assertEqual(self.control.active_state, "active")
+        for filename, expected in before.items():
+            self.assertEqual((runtime_dir / filename).read_bytes(), expected)
+
+    def test_delete_rejects_an_unmanaged_directory_without_stopping_core(self) -> None:
+        with self.assertRaises(CoreRuntimeError) as error:
+            self.runtime.delete_configuration()
+        self.assertEqual(error.exception.code, "core_not_configured")
+        self.assertEqual(self.control.actions, [])
+
     def test_start_requires_a_configured_recipe(self) -> None:
         with self.assertRaises(CoreRuntimeError) as error:
             self.runtime.perform_action("start")

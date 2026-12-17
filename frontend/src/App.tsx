@@ -79,6 +79,21 @@ type ModuleCatalogEntry = {
   integration_note?: string | null;
 };
 
+type ManagedTunnel = {
+  recipe_id: string;
+  recipe_version: string;
+  recipe_title: string;
+  local_role: "client" | "server";
+  applied_at: string;
+  client_listen_address: string;
+  local_port: number;
+  server_listen_address: string;
+  server_address: string;
+  server_port: number;
+  destination_address: string;
+  destination_port: number;
+};
+
 type CoreStatus = {
   installed: boolean;
   version?: string;
@@ -148,6 +163,12 @@ function App() {
   const [coreBusy, setCoreBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [coreActionError, setCoreActionError] = useState("");
+  const [managedTunnel, setManagedTunnel] = useState<ManagedTunnel | null>(null);
+  const [managedTunnelError, setManagedTunnelError] = useState("");
+  const [managedTunnelNotice, setManagedTunnelNotice] = useState("");
+  const [managedTunnelLoading, setManagedTunnelLoading] = useState(false);
+  const [editingCurrentTunnel, setEditingCurrentTunnel] = useState(false);
+  const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -203,6 +224,48 @@ function App() {
     }
     void refreshCoreStatus();
   }, [authStatus?.authenticated, refreshCoreStatus]);
+
+  const refreshManagedTunnel = useCallback(async () => {
+    setManagedTunnelLoading(true);
+    setManagedTunnelError("");
+    try {
+      const response = await fetch(`${API_BASE}/core/managed-tunnel`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Managed tunnel details are unavailable.");
+      const payload = (await response.json()) as {
+        configured: boolean;
+        tunnel: ManagedTunnel | null;
+      };
+      setManagedTunnel(payload.configured ? payload.tunnel : null);
+      return payload.configured ? payload.tunnel : null;
+    } catch {
+      setManagedTunnelError("Could not load the tunnel managed by this panel.");
+      return null;
+    } finally {
+      setManagedTunnelLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated) {
+      setManagedTunnel(null);
+      setManagedTunnelError("");
+      setManagedTunnelNotice("");
+      return;
+    }
+    void refreshManagedTunnel();
+  }, [authStatus?.authenticated, refreshManagedTunnel]);
+
+
+  useEffect(() => {
+    if (!editingCurrentTunnel || tab !== "wizard") return;
+    document.getElementById("tunnel-form")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [editingCurrentTunnel, tab]);
 
   useEffect(() => {
     if (!authStatus?.authenticated) {
@@ -312,6 +375,12 @@ function App() {
       setResult(data);
       if (data.core) setCoreStatus(data.core);
       else if (!data.ok) await refreshCoreStatus();
+      if (data.ok) {
+        setEditingCurrentTunnel(false);
+        setDeleteConfirmationOpen(false);
+        setManagedTunnelNotice("Tunnel changes were saved on this server. Import the new partner package on the other server before testing the updated connection.");
+        await refreshManagedTunnel();
+      }
       if (!response.ok && !data.errors?.length) {
         setConnectionError("The Core setup request failed. Check Logs & Diagnostics.");
       }
@@ -321,6 +390,89 @@ function App() {
       );
     } finally {
       setBuilding(false);
+    }
+  };
+
+  const editCurrentTunnel = () => {
+    if (!managedTunnel) return;
+    setLocalRole(managedTunnel.local_role);
+    setSelectedRecipeId(managedTunnel.recipe_id);
+    setLocalPort(String(managedTunnel.local_port));
+    setClientListenAddress(managedTunnel.client_listen_address);
+    setServerListenAddress(managedTunnel.server_listen_address);
+    setServerAddress(managedTunnel.server_address);
+    setServerPort(String(managedTunnel.server_port));
+    setDestinationAddress(managedTunnel.destination_address);
+    setDestinationPort(String(managedTunnel.destination_port));
+    setEditingCurrentTunnel(true);
+    setDeleteConfirmationOpen(false);
+    setManagedTunnelNotice("");
+    setResult(null);
+    setConnectionError("");
+    setTab("wizard");
+  };
+
+  const cancelCurrentTunnelEdit = () => {
+    if (managedTunnel) {
+      setLocalRole(managedTunnel.local_role);
+      setSelectedRecipeId(managedTunnel.recipe_id);
+      setLocalPort(String(managedTunnel.local_port));
+      setClientListenAddress(managedTunnel.client_listen_address);
+      setServerListenAddress(managedTunnel.server_listen_address);
+      setServerAddress(managedTunnel.server_address);
+      setServerPort(String(managedTunnel.server_port));
+      setDestinationAddress(managedTunnel.destination_address);
+      setDestinationPort(String(managedTunnel.destination_port));
+    }
+    setEditingCurrentTunnel(false);
+    setResult(null);
+    setConnectionError("");
+  };
+
+  const deleteCurrentTunnel = async () => {
+    setCoreBusy(true);
+    setCoreActionError("");
+    setManagedTunnelNotice("");
+    try {
+      const response = await fetch(`${API_BASE}/core/delete`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+        body: JSON.stringify({}),
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setCoreActionError(payload.errors?.[0]?.message ?? "The local tunnel could not be removed.");
+        await refreshCoreStatus();
+        await refreshManagedTunnel();
+        return;
+      }
+
+      setManagedTunnel(null);
+      setManagedTunnelError("");
+      setDeleteConfirmationOpen(false);
+      setEditingCurrentTunnel(false);
+      setCoreStatus(payload.core as CoreStatus);
+      setManagedTunnelNotice("The tunnel configuration was removed from this server. The partner endpoint on the other server was not changed.");
+      setResult(null);
+      setConnectionError("");
+      setLocalRole("client");
+      setSelectedRecipeId("tcp.encrypted-forward");
+      setLocalPort("");
+      setClientListenAddress("");
+      setServerListenAddress("");
+      setServerAddress("");
+      setServerPort("");
+      setDestinationAddress("");
+      setDestinationPort("");
+    } catch {
+      setCoreActionError("Could not reach the local tunnel management API.");
+    } finally {
+      setCoreBusy(false);
     }
   };
 
@@ -399,6 +551,10 @@ function App() {
         peer_package: payload.peer_package as PeerPackage,
       });
       setCoreStatus(payload.core as CoreStatus);
+      setEditingCurrentTunnel(false);
+      setDeleteConfirmationOpen(false);
+      setManagedTunnelNotice("The partner configuration was imported on this server.");
+      await refreshManagedTunnel();
     } catch {
       setConnectionError("The selected file is not a valid Manager 2 partner package.");
     } finally {
@@ -543,6 +699,60 @@ function App() {
           </div>
         )}
       </section>
+      {managedTunnel && (
+        <section className="tunnel-management-card" aria-label="Manage current tunnel">
+          <div className="tunnel-management-heading">
+            <div>
+              <p className="eyebrow">TUNNEL MANAGEMENT</p>
+              <h2>Current tunnel</h2>
+              <p className="muted">{managedTunnel.recipe_title} · {managedTunnel.recipe_version}</p>
+            </div>
+            <span className={coreStatus?.runtime_state === "active" ? "core-status-pill installed" : "core-status-pill"}>
+              {coreStatus?.runtime_state === "active" ? "Running" : coreStatus?.runtime_state ?? "Configured"}
+            </span>
+          </div>
+          <div className="managed-tunnel-grid">
+            <div><span>Local role</span><strong>{managedTunnel.local_role === "client" ? "Client" : "Server"}</strong></div>
+            <div><span>Client entry</span><strong>{managedTunnel.client_listen_address}:{managedTunnel.local_port}</strong></div>
+            <div><span>Server B listener</span><strong>{managedTunnel.server_listen_address}:{managedTunnel.server_port}</strong></div>
+            <div><span>Remote WaterWall server</span><strong>{managedTunnel.server_address}:{managedTunnel.server_port}</strong></div>
+            <div><span>Final service</span><strong>{managedTunnel.destination_address}:{managedTunnel.destination_port}</strong></div>
+            <div><span>Applied</span><strong>{formatDate(managedTunnel.applied_at)}</strong></div>
+          </div>
+          {managedTunnelError && <p className="module-catalog-error" role="alert">{managedTunnelError}</p>}
+          {managedTunnelNotice && <p className="managed-tunnel-notice" role="status">{managedTunnelNotice}</p>}
+          <div className="tunnel-management-actions">
+            <button type="button" className="secondary-button" disabled={coreBusy || building || managedTunnelLoading} onClick={editCurrentTunnel}>
+              Edit configuration
+            </button>
+            <button type="button" className="danger-button" disabled={coreBusy || building} onClick={() => setDeleteConfirmationOpen((open) => !open)}>
+              Remove tunnel from this server
+            </button>
+          </div>
+          {deleteConfirmationOpen && (
+            <div className="delete-confirmation" role="alert">
+              <strong>Remove this tunnel configuration?</strong>
+              <p>
+                Core will be stopped and this panel's local tunnel files will be removed. The other server's partner endpoint will not be changed; remove it separately from that server's Manager 2 panel.
+              </p>
+              <div className="tunnel-management-actions">
+                <button type="button" className="danger-button" disabled={coreBusy} onClick={() => void deleteCurrentTunnel()}>
+                  {coreBusy ? "Removing..." : "Confirm removal"}
+                </button>
+                <button type="button" className="secondary-button" disabled={coreBusy} onClick={() => setDeleteConfirmationOpen(false)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+      {!managedTunnel && managedTunnelNotice && (
+        <p className="managed-tunnel-notice" role="status">{managedTunnelNotice}</p>
+      )}
+      {!managedTunnel && coreStatus?.configured && managedTunnelError && (
+        <div className="alert error-alert" role="alert">{managedTunnelError}</div>
+      )}
       {coreActionError && <div className="alert error-alert" role="alert">{coreActionError}</div>}
 
       <nav className="tabs" aria-label="Main navigation">
@@ -594,7 +804,16 @@ function App() {
             </div>
           </div>
 
-          <form onSubmit={buildTunnel} className="wizard-form">
+          <form id="tunnel-form" onSubmit={buildTunnel} className="wizard-form">
+            {editingCurrentTunnel && (
+              <div className="alert warning-alert" role="note">
+                <strong>Editing the current tunnel</strong>
+                <span>Review the values below and save your changes. The updated partner package contains a new matching configuration; import it on the other server before testing the changed tunnel.</span>
+                <button type="button" className="secondary-button" onClick={cancelCurrentTunnelEdit}>
+                  Cancel editing
+                </button>
+              </div>
+            )}
             <div className="field role-field">
               <span>Which role does this server have?</span>
               <select value={localRole} onChange={(event) => setLocalRole(event.target.value as "client" | "server")}>
@@ -774,7 +993,9 @@ function App() {
 
             <div className="form-actions">
               <button className="primary-button" type="submit" disabled={building}>
-                {building ? "Applying configuration and starting Core..." : "Apply & Start on This Server"}
+                {building
+                  ? editingCurrentTunnel ? "Saving tunnel changes..." : "Applying configuration and starting Core..."
+                  : editingCurrentTunnel ? "Save Changes & Restart Core" : "Apply & Start on This Server"}
               </button>
               <span className="muted small-copy">
                 This installs and starts only the selected local endpoint.

@@ -69,6 +69,7 @@ _ALLOWED_ERROR_CODES = {
     "core_restart_failed",
     "invalid_core_package",
     "core_apply_failed",
+    "core_delete_failed",
 }
 
 diagnostics = DiagnosticStore(max_events=500)
@@ -295,6 +296,80 @@ async def core_status() -> dict[str, Any]:
         "checksum_verified": True,
         **runtime_status,
     }
+
+
+@app.get("/api/core/managed-tunnel")
+async def core_managed_tunnel() -> dict[str, Any]:
+    """Return safe editable fields for this panel's current local tunnel."""
+    tunnel = await run_in_threadpool(CoreRuntime().read_managed_tunnel)
+    return {"configured": tunnel is not None, "tunnel": tunnel}
+
+
+@app.post("/api/core/delete")
+async def core_delete_configuration(request: Request) -> JSONResponse:
+    """Stop Core and remove only this panel's locally managed tunnel files."""
+    request_id = new_request_id()
+    try:
+        raw = await request.body()
+        if len(raw) > 1024:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+        if not isinstance(body, dict) or body:
+            raise ValueError
+
+        deleted = await run_in_threadpool(CoreRuntime().delete_configuration)
+        tunnel = deleted["tunnel"]
+        recipe_id = tunnel.get("recipe_id")
+        diagnostics.record(
+            "CORE_CONFIGURATION_DELETED",
+            request_id=request_id,
+            recipe_id=recipe_id,
+            stage="configuration",
+        )
+        return JSONResponse({
+            "ok": True,
+            "request_id": request_id,
+            "deleted": True,
+            "core": deleted["status"],
+        })
+    except CoreRuntimeError as exc:
+        diagnostics.record(
+            "CORE_CONFIGURATION_DELETE_FAILED",
+            request_id=request_id,
+            recipe_id=None,
+            stage="configuration",
+            error_code=exc.code,
+        )
+        status_code = 409 if exc.code == "core_not_configured" else 503
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "tunnel",
+                    "code": exc.code,
+                    "message": (
+                        "There is no valid Manager 2 tunnel configuration to remove."
+                        if exc.code == "core_not_configured"
+                        else "Manager 2 could not safely stop Core and remove the local tunnel configuration. The previous configuration was restored where possible."
+                    ),
+                }],
+            },
+            status_code=status_code,
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "request",
+                    "code": "invalid_request",
+                    "message": "The delete request must be an empty JSON object.",
+                }],
+            },
+            status_code=400,
+        )
 
 
 @app.post("/api/core/apply")
