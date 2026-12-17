@@ -29,10 +29,41 @@ EVENTS: dict[str, tuple[str, str, str]] = {
     "DIAGNOSTICS_EXPORTED": ("INFO", "diagnostics", "A sanitized diagnostics report was exported."),
 }
 
-_SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$")
 _REQUEST_ID = re.compile(r"^[a-f0-9]{16,32}$")
 _EXCEPTION_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.]{0,79}$")
 _LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+_ALLOWED_RECIPE_IDS = frozenset({"tcp.encrypted-forward"})
+_ALLOWED_STAGES = frozenset({
+    "input",
+    "generate-pair",
+    "graph-validation",
+    "pair-validation",
+    "runtime-probe",
+    "config-acceptance",
+    "service-startup",
+    "handshake",
+    "traffic",
+    "log-export",
+    "request",
+})
+_ALLOWED_ERROR_CODES = frozenset({
+    "invalid_host",
+    "invalid_port",
+    "unsupported_recipe",
+    "secret_generation_failed",
+    "salt_generation_failed",
+    "pair_mismatch",
+    "graph_invalid",
+    "schema_invalid",
+    "request_failed",
+    "timeout",
+    "core_capability_unknown",
+    "config_rejected",
+    "service_start_failed",
+    "handshake_failed",
+    "traffic_failed",
+    "unexpected_error",
+})
 
 
 def new_request_id() -> str:
@@ -77,9 +108,15 @@ class DiagnosticStore:
         safe_request_id = _optional_id(request_id, "request_id", _REQUEST_ID)
         if safe_request_id is None:
             safe_request_id = new_request_id()
-        safe_recipe_id = _optional_id(recipe_id, "recipe_id", _SAFE_ID)
-        safe_stage = _optional_id(stage, "stage", _SAFE_ID)
-        safe_error_code = _optional_id(error_code, "error_code", _SAFE_ID)
+        if recipe_id is not None and recipe_id not in _ALLOWED_RECIPE_IDS:
+            raise ValueError("recipe_id is not in the registered recipe allowlist.")
+        if stage is not None and stage not in _ALLOWED_STAGES:
+            raise ValueError("stage is not in the registered diagnostic stage allowlist.")
+        if error_code is not None and error_code not in _ALLOWED_ERROR_CODES:
+            raise ValueError("error_code is not in the registered diagnostic code allowlist.")
+        safe_recipe_id = recipe_id
+        safe_stage = stage
+        safe_error_code = error_code
 
         exception_type: str | None = None
         if exception is not None:
