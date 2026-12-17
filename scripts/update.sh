@@ -160,7 +160,7 @@ chown -R "$ACCOUNT_NAME:$ACCOUNT_NAME" "$UPDATE_WORK_DIR/source"
 runuser -u "$ACCOUNT_NAME" -- bash -c 'cd "$1/frontend" && npm install --no-audit --no-fund && npm run build' _ "$UPDATE_WORK_DIR/source"
 [[ -f "$UPDATE_WORK_DIR/source/frontend/dist/index.html" ]] || die "The frontend build did not produce its expected output."
 chown -R root:"$ACCOUNT_NAME" "$UPDATE_WORK_DIR/source"
-chmod -R g+rX,o-rwx "$UPDATE_WORK_DIR/source" "$UPDATE_WORK_DIR/venv"
+chmod -R g+rX,o-rwx "$UPDATE_WORK_DIR/source"
 
 log "Switching the panel application while preserving its private settings and Core runtime."
 if (( PANEL_WAS_ACTIVE == 1 )); then
