@@ -1,0 +1,151 @@
+"""Structured, secret-safe diagnostics for WaterWall Manager 2.
+
+Only registered event codes and allowlisted metadata are accepted. Raw
+configuration objects, user messages, exception strings, credentials, and
+arbitrary context are intentionally not part of this logging API.
+"""
+from __future__ import annotations
+
+import re
+import secrets
+import threading
+import uuid
+from collections import deque
+from copy import deepcopy
+from datetime import datetime, timezone
+from typing import Any
+
+EVENTS: dict[str, tuple[str, str, str]] = {
+    "APP_STARTED": ("INFO", "app", "Application started."),
+    "RECIPE_BUILD_STARTED": ("INFO", "recipe-engine", "Recipe generation started."),
+    "RECIPE_BUILD_SUCCEEDED": ("INFO", "recipe-engine", "Recipe generation completed."),
+    "RECIPE_BUILD_REJECTED": ("WARNING", "validator", "Recipe input did not pass validation."),
+    "RECIPE_BUILD_FAILED": ("ERROR", "recipe-engine", "Recipe generation failed."),
+    "CONFIG_VALIDATION_FAILED": ("ERROR", "validator", "Generated configuration validation failed."),
+    "CORE_CAPABILITY_UNKNOWN": ("WARNING", "runtime", "Installed Core capabilities have not been verified."),
+    "CONFIG_ACCEPTANCE_NOT_CHECKED": ("INFO", "runtime", "Exact-binary configuration acceptance has not been checked."),
+    "API_REQUEST_FAILED": ("ERROR", "api", "An API request failed."),
+    "UNEXPECTED_ERROR": ("ERROR", "app", "An unexpected application error occurred."),
+    "DIAGNOSTICS_EXPORTED": ("INFO", "diagnostics", "A sanitized diagnostics report was exported."),
+}
+
+_SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$")
+_REQUEST_ID = re.compile(r"^[a-f0-9]{16,32}$")
+_EXCEPTION_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.]{0,79}$")
+_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+
+
+def new_request_id() -> str:
+    """Create a non-secret correlation ID suitable for support conversations."""
+    return secrets.token_hex(8)
+
+
+def _optional_id(value: Any, field: str, pattern: re.Pattern[str]) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise ValueError(f"{field} must be a short, safe identifier.")
+    return value
+
+
+class DiagnosticStore:
+    """Thread-safe bounded event store; records contain no raw user payloads."""
+
+    def __init__(self, max_events: int = 500) -> None:
+        if type(max_events) is not int or not 1 <= max_events <= 10_000:
+            raise ValueError("max_events must be an integer from 1 to 10000.")
+        self._events: deque[dict[str, Any]] = deque(maxlen=max_events)
+        self._lock = threading.Lock()
+
+    def record(
+        self,
+        event_code: str,
+        *,
+        request_id: str | None = None,
+        recipe_id: str | None = None,
+        stage: str | None = None,
+        error_code: str | None = None,
+        exception: BaseException | None = None,
+        duration_ms: int | None = None,
+    ) -> dict[str, Any]:
+        """Record one registered event with strictly allowlisted metadata."""
+        definition = EVENTS.get(event_code)
+        if definition is None:
+            raise ValueError("Unknown diagnostic event code.")
+
+        level, component, message = definition
+        safe_request_id = _optional_id(request_id, "request_id", _REQUEST_ID)
+        if safe_request_id is None:
+            safe_request_id = new_request_id()
+        safe_recipe_id = _optional_id(recipe_id, "recipe_id", _SAFE_ID)
+        safe_stage = _optional_id(stage, "stage", _SAFE_ID)
+        safe_error_code = _optional_id(error_code, "error_code", _SAFE_ID)
+
+        exception_type: str | None = None
+        if exception is not None:
+            candidate = type(exception).__name__
+            exception_type = candidate if _EXCEPTION_NAME.fullmatch(candidate) else "Exception"
+
+        if duration_ms is not None and (type(duration_ms) is not int or not 0 <= duration_ms <= 86_400_000):
+            raise ValueError("duration_ms must be an integer from 0 to 86400000.")
+
+        event: dict[str, Any] = {
+            "event_id": uuid.uuid4().hex,
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
+            "level": level,
+            "component": component,
+            "event_code": event_code,
+            "message": message,
+            "request_id": safe_request_id,
+        }
+        for key, value in (
+            ("recipe_id", safe_recipe_id),
+            ("stage", safe_stage),
+            ("error_code", safe_error_code),
+            ("exception_type", exception_type),
+            ("duration_ms", duration_ms),
+        ):
+            if value is not None:
+                event[key] = value
+
+        with self._lock:
+            self._events.append(event)
+        return deepcopy(event)
+
+    def list_events(self, *, level: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """Return newest-first event copies, optionally filtered by severity."""
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer from 1 to 500.")
+        if level is not None and level not in _LEVELS:
+            raise ValueError("Unsupported log level.")
+
+        with self._lock:
+            events = list(self._events)
+        if level is not None:
+            events = [event for event in events if event["level"] == level]
+        return deepcopy(list(reversed(events[-limit:])))
+
+    def export_bundle(self, *, limit: int = 200) -> dict[str, Any]:
+        """Build a support bundle without host addresses, configs, or secrets."""
+        events = self.list_events(limit=limit)
+        return {
+            "schema_version": "1.0",
+            "application": "WaterWall Manager 2",
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "event_count": len(events),
+            "events": events,
+            "privacy": {
+                "includes_raw_configuration": False,
+                "includes_credentials_or_private_keys": False,
+                "includes_server_addresses": False,
+                "includes_exception_messages": False,
+                "note": "The report contains registered diagnostic events and allowlisted metadata only.",
+            },
+        }
+
+    def clear(self) -> int:
+        """Clear in-memory diagnostics and return the number of removed events."""
+        with self._lock:
+            count = len(self._events)
+            self._events.clear()
+        return count
