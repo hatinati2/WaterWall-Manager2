@@ -76,7 +76,7 @@ password = sys.stdin.buffer.read()
 if len(password) < 12 or len(password) > 1024:
     raise SystemExit(2)
 salt = secrets.token_bytes(16)
-digest = hashlib.scrypt(password, salt=salt, n=2**14, r=8, p=1)
+digest = hashlib.scrypt(password, salt=salt, n=2**14, r=8, p=1, dklen=32)
 enc = lambda value: base64.urlsafe_b64encode(value).decode("ascii")
 print("scrypt$16384$8$1$" + enc(salt) + "$" + enc(digest))
 '
