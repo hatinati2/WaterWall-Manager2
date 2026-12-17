@@ -205,6 +205,10 @@ PANEL_SERVER_CODE = textwrap.dedent(
 
         if process is None or process.poll() is not None:
             log_path = runtime_dir / "logs" / "core-panel-b.log"
+            core_environment = os.environ.copy()
+            for key in tuple(core_environment):
+                if key.startswith("WATERWALL_MANAGER2_") or key in {"PYTHONPATH", "PYTHONDONTWRITEBYTECODE"}:
+                    core_environment.pop(key, None)
             with log_path.open("ab") as log_file:
                 process = subprocess.Popen(
                     [core_binary, f"--config:{runtime_dir / 'core.json'}"],
@@ -212,6 +216,7 @@ PANEL_SERVER_CODE = textwrap.dedent(
                     stdin=subprocess.DEVNULL,
                     stdout=log_file,
                     stderr=subprocess.STDOUT,
+                    env=core_environment,
                     start_new_session=True,
                 )
         enabled = True
