@@ -61,7 +61,7 @@ http://SERVER_IP:PORT/PRIVATE_PATH/
 
 No domain or DNS record is required. The installer prints the actual address and administrator username at the end of installation. Keep the generated path private.
 
-The first feature is merged in [PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1). Additional two-panel CI coverage is under [PR #2](https://github.com/hatinati2/WaterWall-Manager2/pull/2). See the [GitHub Actions workflow](https://github.com/hatinati2/WaterWall-Manager2/actions/workflows/unit-tests.yml).
+The first feature and two-panel CI integration are both merged into `main`: [feature PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1) and [two-panel test PR #2](https://github.com/hatinati2/WaterWall-Manager2/pull/2). See the [GitHub Actions workflow](https://github.com/hatinati2/WaterWall-Manager2/actions/workflows/unit-tests.yml).
 
 See [Local Development and Panel Deployment](docs/DEVELOPMENT.md) for running the development preview and installing the current panel branch.
 
