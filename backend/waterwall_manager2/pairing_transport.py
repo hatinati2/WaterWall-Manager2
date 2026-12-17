@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
@@ -362,7 +362,7 @@ async def serve_pairing_session(
         raise PairingTransportError("The Noise handshake message is invalid.")
     try:
         handshake_payload = noise.read_message(first_message)
-    except (NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, ValueError):
+    except (NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, InvalidTag, ValueError):
         raise PairingTransportError("The invitation proof was rejected.") from None
     if bytes(handshake_payload):
         raise PairingTransportError("The Noise handshake payload is not supported.")
@@ -379,7 +379,7 @@ async def serve_pairing_session(
         raise PairingTransportError("The encrypted pairing request is invalid.")
     try:
         request_raw = noise.decrypt(encrypted_request)
-    except (NoiseInvalidMessage, NoiseMaxNonceError, NoiseHandshakeError, ValueError):
+    except (NoiseInvalidMessage, NoiseMaxNonceError, NoiseHandshakeError, InvalidTag, ValueError):
         raise PairingTransportError("The encrypted pairing request could not be authenticated.") from None
     if not request_raw or len(request_raw) > MAX_NOISE_PAYLOAD_BYTES:
         raise PairingTransportError("The pairing request exceeds its size limit.")

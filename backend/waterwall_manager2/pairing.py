@@ -706,7 +706,7 @@ class PairingRegistry:
                 connection.execute("BEGIN IMMEDIATE")
                 peer = self._store_peer(
                     connection,
-                    manager_id=peer_manager_id,
+                    manager_id=manager_id,
                     public_key=public_key,
                     fingerprint=fingerprint,
                     local_role=local_role,
