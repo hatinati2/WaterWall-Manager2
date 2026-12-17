@@ -15,10 +15,33 @@ Use only fresh test hosts that do not carry production traffic. Do not run this 
 - Manager 2 and its pinned official WaterWall Core installed independently on both hosts.
 - Administrator access to both panels through trusted source IPs or a private VPN. The panel URL remains direct HTTP by IP; HTTP does not encrypt credentials or session cookies.
 - A controlled network path from Server A to the selected WaterWall listener on Server B.
+- A controlled network path from Server B to Server A's existing panel TCP port for the WebSocket pairing exchange. Pairing reuses the panel's selected port and private path; it does not add a listener port.
 - A test-only TCP port selected by the operator on each endpoint. Listener ports must be in the supported unprivileged range.
 - A private transfer channel for the partner package. The package contains shared encryption material and must not be uploaded to a public issue or repository.
 
 Manager 2 does not open firewall ports or change routes. Before testing, an operator must make only the selected WaterWall listener reachable from Server A, preferably allowing only Server A's source address. Keep both management panel ports restricted to administrator source IPs.
+
+## Pair the two Manager 2 installations
+
+Complete this step before configuring the Core tunnel.
+
+1. Confirm that Server B can reach Server A's existing panel IP and the TCP port selected when Manager 2 was installed. Use a private VPN or a trusted management network. The pairing workflow does not open a firewall port. Do not expose the HTTP panel to the whole Internet.
+2. On Server A, open **Server Pairing**. Enter the IP address or hostname that Server B can use to reach this panel. Enter the host only; Manager 2 reuses this panel's existing port and random private path.
+3. Choose the role that Server B is intended to receive. For example, when Server A is intended to be the Client in the later tunnel, assign Server B the Server role.
+4. Select **Create one-time invitation**. The invitation expires after five minutes. It is a temporary bearer secret.
+5. Transfer the entire WWM2 code from A to B through a trusted private channel. Do not paste it into public issues, untrusted chats, tickets or logs.
+6. On Server B, open **Server Pairing**, paste the code and select **Check invitation**. This validates the signature, target, assigned role and expiry before connecting.
+7. Compare the inviter fingerprint shown on Server B with the fingerprint shown on Server A using a separate trusted channel, such as a voice call or a previously authenticated management channel. Do not trust the fingerprint copied inside the invitation as independent confirmation.
+8. Enter the independently confirmed fingerprint exactly, then select **Verify fingerprint and connect**.
+9. Confirm that each panel lists the other Manager under **Paired servers** and that the local/peer roles are complementary.
+
+The WebSocket handshake reuses Server A's existing panel TCP port under the random private panel path. No extra listener port is required. The panel still uses direct HTTP by IP: HTTP does not encrypt administrator credentials, cookies or the invitation API request. Use a private VPN/trusted management network and restrict the panel port to the administrators and the other test host that need access.
+
+A successful pairing records only public Manager identities and endpoint-role metadata. It does not configure or start a WaterWall Core tunnel, copy a Core package, or grant shell/remote service-control access. Continue with the **New Tunnel** steps below and the existing private partner-package transfer separately.
+
+**One-time behavior:** a successfully used invitation cannot be replayed. A failed fingerprint confirmation does not consume the invitation. If an invitation expires or a pairing attempt fails after the secure exchange begins, create a fresh invitation on Server A and use a new code.
+
+**Current lifecycle limitation:** this release has no panel action to forget/unpair a saved peer identity. Use disposable hosts and restore/destroy their snapshots after the acceptance test rather than reusing a test-paired host as a clean production installation.
 
 ## Prepare a loopback-only test service on Server B
 

@@ -1023,3 +1023,15 @@ PR in progress: feat/secure-pairing-noise-websocket.
 - Panel B receives a separately created, mode-0700 Manager state directory owned by the Manager service account. It does not share Panel A's identity key or peer database.
 - The test creates a short-lived invitation on A, previews it on B, proves a wrong independently-entered fingerprint is rejected without connecting, performs the invitation-bound Noise exchange, verifies the reciprocal public peer records and complementary Client/Server roles, and verifies that replaying the invitation is rejected.
 - The existing Core partner import and byte-exact TCP traffic tests continue afterwards. This remains a one-runner loopback integration, not two independent cloud/VPS hosts.
+
+
+---
+
+## Two-host pairing acceptance runbook — 2026-12-18
+
+- Updated both English and Persian disposable-host acceptance guides to include the new Server Pairing UI before Core tunnel setup.
+- The procedure requires Server B to reach Server A's existing panel port over a trusted network; it explicitly documents that no new listener port is added and the panel remains direct HTTP.
+- The procedure requires out-of-band inviter fingerprint confirmation and private transfer of the five-minute WWM2 bearer code.
+- Pairing is identity-only; the existing manual Recipe Apply/partner-package workflow is still used for Core tunnel configuration and traffic testing.
+- The guide states the current no-unpair UI limitation and instructs operators to restore/destroy disposable hosts after acceptance.
+- CI now proves two separate panel processes on loopback; a run on two independent disposable hosts/public network remains a distinct, not-yet-completed acceptance tier.
