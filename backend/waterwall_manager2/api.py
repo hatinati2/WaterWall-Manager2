@@ -302,7 +302,7 @@ async def core_apply(request: Request) -> JSONResponse:
     """Generate an allowlisted recipe pair, apply the selected side, and start Core."""
     request_id = new_request_id()
     started = time.monotonic()
-    diagnostic_recipe_id = "unknown"
+    diagnostic_recipe_id: str | None = None
     try:
         raw = await request.body()
         if len(raw) > 16_384:
@@ -441,7 +441,7 @@ async def core_import(request: Request) -> JSONResponse:
         diagnostics.record(
             "CORE_CONFIGURATION_REJECTED",
             request_id=request_id,
-            recipe_id="unknown",
+            recipe_id=None,
             stage="package-import",
             error_code=exc.code,
         )
