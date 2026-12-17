@@ -71,7 +71,7 @@ python3 "$PROBE_SCRIPT" probe \
   --payload-bytes "$TEST_PAYLOAD_BYTES"
 ~~~
 
-A successful result prints PASS and confirms that every connection returned its exact binary payload. For the standard Recipe, start with one connection, then optionally repeat with several concurrent connections.
+A successful result prints PASS and confirms that every connection returned its exact binary payload. The probe limits each run to 32 concurrent TCP connections and 1 MiB per connection. For the standard Recipe, start with one connection, then optionally repeat with several concurrent connections.
 
 ## Repeat with Mux + Encryption
 

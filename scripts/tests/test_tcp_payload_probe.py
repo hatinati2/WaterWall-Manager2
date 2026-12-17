@@ -56,6 +56,12 @@ class TCPPayloadProbeTests(unittest.TestCase):
         with self.assertRaises(argparse.ArgumentTypeError):
             parse_port("65536")
 
+    def test_probe_rejects_unbounded_connection_or_payload_counts(self) -> None:
+        with self.assertRaises(ProbeError):
+            run_probe("127.0.0.1", self.port, 33, 1)
+        with self.assertRaises(ProbeError):
+            run_probe("127.0.0.1", self.port, 1, 1_048_577)
+
     def test_target_rejects_whitespace_and_empty_values(self) -> None:
         with self.assertRaises(ProbeError):
             validate_target_address("")

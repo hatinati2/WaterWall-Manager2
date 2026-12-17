@@ -13,6 +13,7 @@ import ipaddress
 import socket
 import socketserver
 import sys
+import threading
 from typing import Sequence
 
 MAX_CONNECTIONS = 32
@@ -26,17 +27,46 @@ class ProbeError(ValueError):
 
 class EchoRequestHandler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
-        while True:
-            data = self.request.recv(65_536)
-            if not data:
-                return
-            self.request.sendall(data)
+        received_total = 0
+        self.request.settimeout(DEFAULT_TIMEOUT_SECONDS)
+        try:
+            while True:
+                remaining = MAX_PAYLOAD_BYTES - received_total
+                data = self.request.recv(min(65_536, remaining + 1))
+                if not data:
+                    return
+                if len(data) > remaining:
+                    return
+                self.request.sendall(data)
+                received_total += len(data)
+        except (OSError, TimeoutError):
+            return
 
 
 class ThreadedTCPServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = False
     daemon_threads = True
-    request_queue_size = 32
+    request_queue_size = MAX_CONNECTIONS
+
+    def __init__(self, server_address, request_handler_class, bind_and_activate=True):
+        self._connection_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(server_address, request_handler_class, bind_and_activate)
+
+    def process_request(self, request, client_address) -> None:
+        if not self._connection_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._connection_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._connection_slots.release()
 
 
 class ThreadedTCPServerV6(ThreadedTCPServer):
