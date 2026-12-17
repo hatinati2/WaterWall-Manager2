@@ -75,7 +75,7 @@ source /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || die "This updater currently supports Ubuntu 24.04 or newer only."
 dpkg --compare-versions "${VERSION_ID:-0}" ge "24.04" || die "Ubuntu 24.04 or newer is required."
 
-for command_name in git python3 node npm systemctl getent stat chown chmod runuser curl install mkdir mktemp mv rm flock sha256sum; do
+for command_name in git python3 node npm systemctl getent stat chown chmod runuser curl install mkdir mktemp mv rm flock sha256sum sed seq sleep; do
   command -v "$command_name" >/dev/null 2>&1 || die "$command_name is required."
 done
 
@@ -149,7 +149,8 @@ if systemctl is-active --quiet "$SERVICE_NAME"; then
 fi
 
 UPDATE_WORK_DIR="$(mktemp -d "${INSTALL_ROOT}/.update.XXXXXX")"
-chmod 0700 "$UPDATE_WORK_DIR"
+chown root:"$ACCOUNT_NAME" "$UPDATE_WORK_DIR"
+chmod 0710 "$UPDATE_WORK_DIR"
 log "Downloading the Manager 2 application source (branch: $UPDATE_BRANCH)."
 git clone --quiet --depth 1 --branch "$UPDATE_BRANCH" "$REPOSITORY_URL" "$UPDATE_WORK_DIR/source" || die "Could not download the selected application branch."
 [[ -f "$UPDATE_WORK_DIR/source/backend/requirements.txt" && -f "$UPDATE_WORK_DIR/source/frontend/package.json" ]] || die "The downloaded branch does not contain a valid Manager 2 application."
