@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
-const PANEL_BASE_PATH = window.location.pathname.replace(/\\/+$/, "");
+const PANEL_BASE_PATH = window.location.pathname.replace(/\/+$/, "");
 const API_BASE = `${PANEL_BASE_PATH}/api`;
 
 type ApiIssue = {
@@ -183,7 +183,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `${API_BASE}/api/recipes/tcp.encrypted-forward/build`,
+        `${API_BASE}/recipes/tcp.encrypted-forward/build`,
         {
           method: "POST",
           headers: {
@@ -518,7 +518,7 @@ function LogsPanel() {
     try {
       const params = new URLSearchParams({ limit: "200" });
       if (level !== "ALL") params.set("level", level);
-      const response = await fetch(`${API_BASE}/api/logs?${params}`, { cache: "no-store" });
+      const response = await fetch(`${API_BASE}/logs?${params}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Log request failed.");
       const data = (await response.json()) as { events: LogEvent[] };
       setEvents(data.events);
@@ -534,7 +534,7 @@ function LogsPanel() {
   }, [refresh]);
 
   const loadBundle = async () => {
-    const response = await fetch(`${API_BASE}/api/logs/export`, { cache: "no-store" });
+    const response = await fetch(`${API_BASE}/logs/export`, { cache: "no-store" });
     if (!response.ok) throw new Error("Report export failed.");
     return (await response.json()) as DiagnosticBundle;
   };
