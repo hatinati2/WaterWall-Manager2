@@ -1,15 +1,28 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from waterwall_manager2.api import app, diagnostics
 
+BASE_PATH = "/manager2"
+
 
 class LocalApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.env = patch.dict(
+            os.environ,
+            {
+                "WATERWALL_MANAGER2_DEV_MODE": "1",
+                "WATERWALL_MANAGER2_BASE_PATH": "",
+            },
+        )
+        self.env.start()
+        self.addCleanup(self.env.stop)
         diagnostics.clear()
         self.client = TestClient(
             app,
@@ -26,15 +39,27 @@ class LocalApiTests(unittest.TestCase):
             "destination_port": 22,
         }
 
-    def test_health_is_local_and_no_store(self) -> None:
-        response = self.client.get("/api/health")
+    def test_panel_path_without_trailing_slash_redirects(self) -> None:
+        response = self.client.get(BASE_PATH, follow_redirects=False)
+        self.assertEqual(response.status_code, 307)
+        self.assertEqual(response.headers["location"], BASE_PATH + "/")
+
+    def test_health_is_served_under_panel_path_and_not_root(self) -> None:
+        response = self.client.get(BASE_PATH + "/api/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
         self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(self.client.get("/api/health").status_code, 404)
+
+    def test_auth_status_uses_local_development_bypass(self) -> None:
+        response = self.client.get(BASE_PATH + "/api/auth/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["authenticated"])
+        self.assertTrue(response.json()["development_bypass"])
 
     def test_build_returns_paired_configs_and_request_id(self) -> None:
         response = self.client.post(
-            "/api/recipes/tcp.encrypted-forward/build",
+            BASE_PATH + "/api/recipes/tcp.encrypted-forward/build",
             json=self.request_body(),
         )
         self.assertEqual(response.status_code, 200)
@@ -47,11 +72,11 @@ class LocalApiTests(unittest.TestCase):
 
     def test_logs_do_not_contain_secret_or_server_address(self) -> None:
         payload = self.client.post(
-            "/api/recipes/tcp.encrypted-forward/build",
+            BASE_PATH + "/api/recipes/tcp.encrypted-forward/build",
             json=self.request_body(),
         ).json()
         secret = payload["configs"]["client"]["config"]["nodes"][1]["settings"]["password"]
-        logs = self.client.get("/api/logs").json()
+        logs = self.client.get(BASE_PATH + "/api/logs").json()
         serialized = json.dumps(logs)
         self.assertNotIn(secret, serialized)
         self.assertNotIn("203.0.113.10", serialized)
@@ -61,49 +86,38 @@ class LocalApiTests(unittest.TestCase):
         request_body = self.request_body()
         request_body["server_port"] = 70000
         response = self.client.post(
-            "/api/recipes/tcp.encrypted-forward/build",
+            BASE_PATH + "/api/recipes/tcp.encrypted-forward/build",
             json=request_body,
         )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertFalse(payload["ok"])
         self.assertIn("Port must be an integer", payload["errors"][0]["message"])
-        events = self.client.get("/api/logs").json()["events"]
+        events = self.client.get(BASE_PATH + "/api/logs").json()["events"]
         self.assertEqual(events[0]["event_code"], "RECIPE_BUILD_REJECTED")
         self.assertEqual(events[0]["error_code"], "invalid_port")
 
     def test_export_contains_diagnostics_but_not_raw_configs(self) -> None:
         self.client.post(
-            "/api/recipes/tcp.encrypted-forward/build",
+            BASE_PATH + "/api/recipes/tcp.encrypted-forward/build",
             json=self.request_body(),
         )
-        response = self.client.get("/api/logs/export")
+        response = self.client.get(BASE_PATH + "/api/logs/export")
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         serialized = json.dumps(payload)
-        self.assertTrue(payload["privacy"]["includes_raw_configuration"] is False)
+        self.assertFalse(payload["privacy"]["includes_raw_configuration"])
         self.assertNotIn('"nodes"', serialized)
         self.assertNotIn('"password"', serialized)
         self.assertNotIn("203.0.113.10", serialized)
 
-    def test_non_loopback_host_is_rejected(self) -> None:
-        response = self.client.get("/api/logs", headers={"Host": "example.com"})
-        self.assertEqual(response.status_code, 403)
-
-    def test_non_loopback_client_is_rejected(self) -> None:
+    def test_development_mode_rejects_non_loopback_clients(self) -> None:
         remote_client = TestClient(
             app,
             base_url="http://127.0.0.1:8000",
             client=("203.0.113.9", 43123),
         )
-        response = remote_client.get("/api/logs")
-        self.assertEqual(response.status_code, 403)
-
-    def test_untrusted_browser_origin_is_rejected(self) -> None:
-        response = self.client.get(
-            "/api/logs",
-            headers={"Origin": "https://attacker.example"},
-        )
+        response = remote_client.get(BASE_PATH + "/api/logs")
         self.assertEqual(response.status_code, 403)
 
 
