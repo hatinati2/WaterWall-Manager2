@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
+const PANEL_BASE_PATH = window.location.pathname.replace(/\\/+$/, "");
+const API_BASE = `${PANEL_BASE_PATH}/api`;
 
 type ApiIssue = {
   field: string;
@@ -56,6 +57,13 @@ type DiagnosticBundle = {
   };
 };
 
+type AuthStatus = {
+  configured: boolean;
+  authenticated: boolean;
+  development_bypass?: boolean;
+  csrf_token?: string | null;
+};
+
 type Tab = "wizard" | "logs";
 
 function downloadJson(fileName: string, value: unknown) {
@@ -87,6 +95,77 @@ function App() {
   const [building, setBuilding] = useState(false);
   const [result, setResult] = useState<BuildResult | null>(null);
   const [connectionError, setConnectionError] = useState("");
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authMessage, setAuthMessage] = useState("");
+  const [csrfToken, setCsrfToken] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/auth/status`, { credentials: "same-origin", cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Authentication status is unavailable.");
+        return (await response.json()) as AuthStatus;
+      })
+      .then((status) => {
+        if (!active) return;
+        setAuthStatus(status);
+        setCsrfToken(status.csrf_token ?? "");
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthMessage("The panel API is unavailable. Check the service and panel URL.");
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const login = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setAuthMessage("");
+    try {
+      const response = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: String(data.get("username") ?? ""),
+          password: String(data.get("password") ?? ""),
+        }),
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setAuthMessage(payload.detail ?? "Sign-in failed.");
+        return;
+      }
+      setCsrfToken(payload.csrf_token ?? "");
+      setAuthStatus((current) => current ? { ...current, configured: true, authenticated: true } : {
+        configured: true, authenticated: true,
+      });
+      form.reset();
+    } catch {
+      setAuthMessage("Could not reach the authentication service.");
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "X-CSRF-Token": csrfToken },
+        cache: "no-store",
+      });
+    } finally {
+      setAuthStatus((current) => current ? { ...current, authenticated: false } : current);
+      setCsrfToken("");
+    }
+  };
 
   const buildTunnel = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -107,7 +186,10 @@ function App() {
         `${API_BASE}/api/recipes/tcp.encrypted-forward/build`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+          },
           body: JSON.stringify(payload),
           cache: "no-store",
         },
@@ -119,7 +201,7 @@ function App() {
       }
     } catch {
       setConnectionError(
-        "Could not reach the local Manager 2 API. Start the backend and try again.",
+        "Could not reach the Manager 2 API. Check the service and try again.",
       );
     } finally {
       setBuilding(false);
@@ -127,6 +209,52 @@ function App() {
   };
 
   const clearGeneratedConfigs = () => setResult(null);
+
+  if (authChecking) {
+    return (
+      <main className="auth-shell">
+        <div className="auth-card">
+          <span className="brand-mark">W</span>
+          <h1>WaterWall Manager 2</h1>
+          <p>Checking panel access...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!authStatus || !authStatus.authenticated) {
+    return (
+      <main className="auth-shell">
+        <form className="auth-card" onSubmit={login}>
+          <span className="brand-mark">W</span>
+          <p className="eyebrow">ADMIN ACCESS</p>
+          <h1>Sign in to WaterWall Manager 2</h1>
+          <p className="muted">Use the administrator credentials created during installation.</p>
+          {!authStatus?.configured && (
+            <div className="alert error-alert">
+              <strong>Panel authentication is not provisioned</strong>
+              <span>Complete the Manager 2 setup before enabling remote access.</span>
+            </div>
+          )}
+          <label className="field">
+            <span>Username</span>
+            <input name="username" autoComplete="username" required disabled={!authStatus?.configured} />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input name="password" type="password" autoComplete="current-password" required disabled={!authStatus?.configured} />
+          </label>
+          {authMessage && <div className="alert error-alert" role="alert">{authMessage}</div>}
+          <button className="primary-button auth-submit" type="submit" disabled={!authStatus?.configured}>
+            Sign in
+          </button>
+          <p className="http-warning">
+            This panel uses HTTP. Restrict its port to trusted source IPs at the server and provider firewalls.
+          </p>
+        </form>
+      </main>
+    );
+  }
 
   return (
     <main className="app-shell">
@@ -141,7 +269,10 @@ function App() {
         <div className="topbar-meta">
           <span className="status-dot" />
           Local panel
-          <span className="version-pill">Preview 0.1.0</span>
+          <span className="version-pill">Preview 0.2.0</span>
+          {authStatus.configured && (
+            <button type="button" className="sign-out-button" onClick={() => void logout()}>Sign out</button>
+          )}
         </div>
       </header>
 
@@ -367,7 +498,7 @@ function App() {
       )}
 
       <footer className="footer">
-        <span>WaterWall Manager 2 · Preview 0.1.0</span>
+        <span>WaterWall Manager 2 · Preview 0.2.0</span>
         <span>Local-only development panel · English UI</span>
       </footer>
     </main>
