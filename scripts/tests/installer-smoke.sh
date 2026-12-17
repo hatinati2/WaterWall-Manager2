@@ -295,4 +295,41 @@ assert core["role"] == "server"
 assert core["service_state"] == "inactive"
 PY
 
+
+CURRENT_STAGE="rollback-safe in-place update and persistent settings"
+file_digest() { sha256sum "$1" | awk '{print $1}'; }
+state_digest() {
+  find "$STATE_DIR" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | awk '{print $1}'
+}
+env_digest_before="$(file_digest "$ENV_DIR/manager.env")"
+state_digest_before="$(state_digest)"
+core_binary_digest_before="$(file_digest "$CORE_BINARY")"
+core_manifest_digest_before="$(file_digest "$CORE_MANIFEST")"
+panel_unit_digest_before="$(file_digest "$SERVICE_FILE")"
+core_unit_digest_before="$(file_digest "$CORE_SERVICE_FILE")"
+controller_unit_digest_before="$(file_digest "$CORE_CONTROL_SERVICE_FILE")"
+core_state_before="$(systemctl is-active waterwall-manager2-core.service 2>/dev/null || true)"
+controller_state_before="$(systemctl is-active waterwall-manager2-core-control.service 2>/dev/null || true)"
+
+env WATERWALL_MANAGER2_UPDATE_BRANCH="$install_branch" bash "$REPO_ROOT/scripts/update.sh" >"$LOG_DIR/update-output.log" 2>&1
+grep -Fq "Update completed successfully." "$LOG_DIR/update-output.log"
+! grep -Fq -- "$password" "$LOG_DIR/update-output.log"
+! grep -Fq -- "$panel_path" "$LOG_DIR/update-output.log"
+systemctl is-active --quiet waterwall-manager2.service
+curl --fail --silent --show-error "$base_url/api/health" | grep -q '"status":"ok"'
+# The existing signed session must remain valid because its signing secret is preserved.
+curl --fail --silent --show-error --cookie "$COOKIE_JAR" -H "Origin: $origin" \
+  "$base_url/api/core/status" >/dev/null
+[[ "$(file_digest "$ENV_DIR/manager.env")" == "$env_digest_before" ]]
+[[ "$(state_digest)" == "$state_digest_before" ]]
+[[ "$(file_digest "$CORE_BINARY")" == "$core_binary_digest_before" ]]
+[[ "$(file_digest "$CORE_MANIFEST")" == "$core_manifest_digest_before" ]]
+[[ "$(file_digest "$SERVICE_FILE")" == "$panel_unit_digest_before" ]]
+[[ "$(file_digest "$CORE_SERVICE_FILE")" == "$core_unit_digest_before" ]]
+[[ "$(file_digest "$CORE_CONTROL_SERVICE_FILE")" == "$controller_unit_digest_before" ]]
+[[ "$(systemctl is-active waterwall-manager2-core.service 2>/dev/null || true)" == "$core_state_before" ]]
+[[ "$(systemctl is-active waterwall-manager2-core-control.service 2>/dev/null || true)" == "$controller_state_before" ]]
+
+printf '%s\n' "Safe in-place update preserved administrator settings, panel URL/session, Core binary, Core runtime files and systemd configuration."
+
 printf '%s\n' "Manager 2 installer, path routing, login, CSRF, recipe generation and diagnostics smoke test passed."
