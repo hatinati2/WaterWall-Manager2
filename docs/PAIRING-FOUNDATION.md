@@ -18,7 +18,7 @@ This foundation does not start a listener, open a firewall port, connect to anot
 1. On the first panel, the administrator chooses the reachable IP address or hostname for that panel and the role the other server should receive.
 2. Manager 2 creates a short-lived signed invitation code. The panel's existing operator-selected HTTP port and random private path are used; a new fixed network port is not introduced.
 3. The administrator transfers the entire code privately to the second server.
-4. The second panel verifies the signature, endpoint, role and expiry before it attempts any network connection. It shows the inviter fingerprint for review.
+4. The second panel verifies the signature, endpoint, role and expiry before it attempts any network connection. It shows the inviter fingerprint. The signature detects changes to the code, but the public key is carried inside the code itself; compare the fingerprint with the inviter through a separate trusted channel when identity confirmation is required. Transfer the code itself through a trusted private channel.
 5. The panels exchange only public identity material and a proof of local private-key possession over an invitation-bound encrypted channel.
 6. Each side stores only its local private key. The remote peer is associated with its verified public identity.
 7. Pairing alone does not grant arbitrary command execution or automatically deploy/start a tunnel. Any later deployment permission and endpoint operation remain separately scoped and explicit.

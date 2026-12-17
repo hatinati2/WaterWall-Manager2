@@ -172,7 +172,7 @@ class PairingFoundationTests(unittest.TestCase):
             decode_pairing_invitation_code(malformed, now_epoch=NOW)
 
         decoded = decode_pairing_invitation_code(invite.code, now_epoch=NOW)
-        invitation = dict(decoded["invitation"])
+        invitation = dict(decoded.invitation)
         invitation["unexpected"] = True
         document = {"invitation": invitation, "signature": "A" * 86}
         raw = json.dumps(document, separators=(",", ":")).encode()
