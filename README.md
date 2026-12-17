@@ -38,18 +38,17 @@ The official Core and documentation define what WaterWall can do. Manager 2 must
 
 ## Current implementation status
 
-The first implementation slice is available on the `feat/first-tcp-encrypted-forward-recipe` branch:
+The active development branch now contains an initial vertical slice:
 
-- A fixed, allowlisted Recipe registry.
-- A pure Python generator for a paired, encrypted TCP forwarding Client/Server config.
-- Input, fixed-topology and endpoint-pair validation.
-- Automatic shared-secret generation and config redaction for logs/previews.
-- A 14-test standard-library unit suite.
+- A fixed, allowlisted encrypted TCP forwarding Recipe with paired Client/Server config generation.
+- Input, fixed-topology, and pair checks plus recursive secret redaction.
+- A local-only FastAPI API for recipe generation and diagnostics.
+- An English-only React/Vite preview panel with a simple tunnel Wizard and a **Logs & Diagnostics** section.
+- A bounded, structured, secret-safe in-memory diagnostic event store.
+- Sanitized report export and copy actions for user-controlled sharing.
+- Backend unit tests and a frontend production build in GitHub Actions.
+- Persian installation and operating guides under `docs/fa/`.
 
-Run the tests from the repository root:
+See [Local Development](docs/DEVELOPMENT.md) for running the preview.
 
-```bash
-PYTHONPATH=backend python -m unittest discover -s backend/tests -v
-```
-
-This is **not yet a complete Manager application**. There is no HTTP API, browser Wizard, download experience, extracted Manager 2 JSON Schema validation, installed-Core capability probe, exact-binary config acceptance, runtime handshake test, or deployment workflow. The first recipe generates configs in memory only and never contacts or changes a server.
+This is still a development preview, not a production-ready Manager. The API is loopback-only and must not be exposed publicly. There is no installer, authentication, persistent diagnostics storage, remote Agent, live server deployment, exact installed-Core capability check, exact-binary config acceptance, runtime handshake test, or production rollback workflow. The Recipe generates config in memory and does not contact or change a server.
