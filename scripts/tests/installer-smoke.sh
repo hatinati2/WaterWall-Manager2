@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Full installer/auth/API smoke test. Run only on an ephemeral Ubuntu CI runner.
+set -Eeuo pipefail
+umask 077
+
+[[ "$(id -u)" -eq 0 ]] || {
+  printf '%s\n' "Run this smoke test as root." >&2
+  exit 2
+}
+
+readonly INSTALL_ROOT="/opt/waterwall-manager2"
+readonly ENV_DIR="/etc/waterwall-manager2"
+readonly SERVICE_FILE="/etc/systemd/system/waterwall-manager2.service"
+readonly ACCOUNT_NAME="waterwall-manager2"
+readonly STATE_DIR="/var/lib/waterwall-manager2"
+readonly REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+readonly LOG_DIR="$(mktemp -d /tmp/wwm2-installer-smoke.XXXXXX)"
+readonly INSTALL_LOG="$LOG_DIR/installer-output.log"
+readonly COOKIE_JAR="$LOG_DIR/cookies.txt"
+readonly RESPONSE="$LOG_DIR/response.json"
+
+for path in "$INSTALL_ROOT" "$ENV_DIR" "$SERVICE_FILE"; do
+  [[ ! -e "$path" && ! -L "$path" ]] || {
+    printf '%s\n' "Refusing to overwrite pre-existing path: $path" >&2
+    exit 2
+  }
+done
+! getent passwd "$ACCOUNT_NAME" >/dev/null 2>&1 || {
+  printf '%s\n' "Refusing to adopt a pre-existing service account." >&2
+  exit 2
+}
+
+cleanup() {
+  local status=$?
+  trap - EXIT
+  systemctl disable --now waterwall-manager2.service >/dev/null 2>&1 || true
+  rm -f -- "$SERVICE_FILE"
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  if getent passwd "$ACCOUNT_NAME" >/dev/null 2>&1; then
+    userdel --remove "$ACCOUNT_NAME" >/dev/null 2>&1 || true
+  fi
+  rm -rf -- "$INSTALL_ROOT" "$ENV_DIR"
+  rm -rf -- "$LOG_DIR"
+  exit "$status"
+}
+trap cleanup EXIT
+
+port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0",0)); print(s.getsockname()[1]); s.close()')"
+password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+admin_user="ci-admin"
+install_branch="${WATERWALL_MANAGER2_INSTALL_BRANCH:-main}"
+
+printf '%s\n' "$port" "YES" "$admin_user" "$password" "$password" \
+  | script -q -e -c "cd '$REPO_ROOT' && WATERWALL_MANAGER2_INSTALL_BRANCH='$install_branch' bash scripts/install.sh" /dev/null \
+  >"$INSTALL_LOG"
+
+grep -q "Installation completed" "$INSTALL_LOG"
+grep -q "Panel URL: http://SERVER_IP:$port/" "$INSTALL_LOG"
+systemctl is-active --quiet waterwall-manager2.service
+systemctl is-enabled --quiet waterwall-manager2.service
+
+# Extract the generated private URL without printing or persisting it outside
+# this mode-0700 temporary directory.
+panel_path="$(python3 - "$INSTALL_LOG" "$port" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+port = re.escape(sys.argv[2])
+match = re.search(rf"Panel URL: http://SERVER_IP:{port}(/[A-Za-z0-9_-]{{32,100}})/", text)
+if not match:
+    raise SystemExit("Installer did not print a valid path-based panel URL.")
+print(match.group(1))
+PY
+)"
+base_url="http://127.0.0.1:$port$panel_path"
+
+# The root path is not a panel alias. Only the exact installer path works.
+root_status="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:$port/api/health")"
+[[ "$root_status" == "404" ]]
+
+curl --fail --silent --show-error "$base_url/" | grep -q "WaterWall Manager 2"
+curl --fail --silent --show-error "$base_url/api/health" | grep -q '"status":"ok"'
+
+unauth_status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$base_url/api/logs")"
+[[ "$unauth_status" == "401" ]]
+
+origin="http://127.0.0.1:$port"
+login_body="$(printf '{"username":"%s","password":"%s"}' "$admin_user" "$password")"
+login_response="$(curl --fail --silent --show-error \
+  --cookie-jar "$COOKIE_JAR" --cookie "$COOKIE_JAR" \
+  -H "Origin: $origin" -H "Content-Type: application/json" \
+  --data "$login_body" "$base_url/api/auth/login")"
+csrf_token="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["csrf_token"])' <<<"$login_response")"
+[[ ${#csrf_token} -ge 32 ]]
+
+# A mutation without CSRF must be rejected even after login.
+missing_csrf_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+  --cookie "$COOKIE_JAR" -H "Origin: $origin" -H "Content-Type: application/json" \
+  --data '{}' "$base_url/api/recipes/tcp.encrypted-forward/build")"
+[[ "$missing_csrf_status" == "403" ]]
+
+build_body='{"local_port":1080,"server_address":"203.0.113.10","server_port":9443,"destination_address":"127.0.0.1","destination_port":22}'
+curl --fail --silent --show-error \
+  --cookie "$COOKIE_JAR" \
+  -H "Origin: $origin" -H "X-CSRF-Token: $csrf_token" -H "Content-Type: application/json" \
+  --data "$build_body" "$base_url/api/recipes/tcp.encrypted-forward/build" >"$RESPONSE"
+
+python3 - "$RESPONSE" "$base_url" "$COOKIE_JAR" "$origin" <<'PY'
+import json
+import subprocess
+import sys
+
+response_path, base_url, cookie_jar, origin = sys.argv[1:]
+payload = json.load(open(response_path, encoding="utf-8"))
+assert payload["ok"] is True
+assert payload["configs"]["client"]["config"]["nodes"][1]["settings"] == payload["configs"]["server"]["config"]["nodes"][1]["settings"]
+secret = payload["configs"]["client"]["config"]["nodes"][1]["settings"]["password"]
+
+logs = subprocess.check_output(
+    ["curl", "--fail", "--silent", "--show-error", "--cookie", cookie_jar,
+     "-H", f"Origin: {origin}", f"{base_url}/api/logs/export"],
+    text=True,
+)
+bundle = json.loads(logs)
+serialized = json.dumps(bundle)
+assert secret not in serialized
+assert "203.0.113.10" not in serialized
+assert '"nodes"' not in serialized
+assert bundle["privacy"]["includes_credentials_or_private_keys"] is False
+PY
+
+printf '%s\n' "Manager 2 installer, path routing, login, CSRF, recipe generation and diagnostics smoke test passed."
