@@ -58,9 +58,11 @@ class FakeControl:
 def build_pair():
     result = build_tcp_encrypted_forward(
         {
-            "local_port": 1080,
+            "local_port": 25001,
+            "client_listen_address": "0.0.0.0",
+            "server_listen_address": "0.0.0.0",
             "server_address": "203.0.113.44",
-            "server_port": 9443,
+            "server_port": 25002,
             "destination_address": "127.0.0.1",
             "destination_port": 22,
         },
@@ -215,9 +217,11 @@ class CoreRuntimeTests(unittest.TestCase):
         original = (self.runtime.runtime_dir / "tunnel.json").read_bytes()
         new_pair = build_tcp_encrypted_forward(
             {
-                "local_port": 1081,
+                "local_port": 25011,
+                "client_listen_address": "192.0.2.10",
+                "server_listen_address": "192.0.2.20",
                 "server_address": "203.0.113.45",
-                "server_port": 9444,
+                "server_port": 25012,
                 "destination_address": "127.0.0.1",
                 "destination_port": 22,
             },
