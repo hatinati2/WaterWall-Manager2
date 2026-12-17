@@ -50,7 +50,7 @@ def _normalise_host(
 ) -> str:
     """Accept an IP literal or DNS hostname, never a URL/path/host:port."""
     if not isinstance(value, str) or not value.strip():
-        errors.append(_issue(field, "required", "یک نشانی IP یا نام میزبان وارد کنید."))
+        errors.append(_issue(field, "required", "Enter an IP address or hostname."))
         return ""
 
     host = value.strip()
@@ -64,7 +64,7 @@ def _normalise_host(
             _issue(
                 field,
                 "invalid_host",
-                "فقط IP یا نام میزبان وارد کنید؛ آدرس URL، مسیر و شماره پورت در این فیلد مجاز نیست.",
+                "Enter only an IP address or hostname. URLs, paths, and port numbers are not allowed in this field.",
             )
         )
         return ""
@@ -83,7 +83,7 @@ def _normalise_host(
                 _issue(
                     field,
                     "wildcard_destination",
-                    "برای مقصد، IP مشخص وارد کنید؛ 0.0.0.0 و :: فقط برای آدرس شنونده مناسب‌اند.",
+                    "Enter a concrete destination IP. 0.0.0.0 and :: are listener bind addresses, not connector destinations.",
                 )
             )
             return ""
@@ -93,7 +93,7 @@ def _normalise_host(
     try:
         ascii_host = host.encode("idna").decode("ascii")
     except UnicodeError:
-        errors.append(_issue(field, "invalid_host", "نام میزبان معتبر نیست."))
+        errors.append(_issue(field, "invalid_host", "Enter a valid hostname."))
         return ""
 
     candidate = ascii_host[:-1] if ascii_host.endswith(".") else ascii_host
@@ -103,7 +103,7 @@ def _normalise_host(
         or len(candidate) > 253
         or any(not label or len(label) > 63 or not _HOST_LABEL.fullmatch(label) for label in labels)
     ):
-        errors.append(_issue(field, "invalid_host", "نام میزبان معتبر نیست."))
+        errors.append(_issue(field, "invalid_host", "Enter a valid hostname."))
         return ""
 
     return ascii_host.lower()
@@ -112,7 +112,7 @@ def _normalise_host(
 def _port(value: Any, field: str, errors: list[dict[str, str]]) -> int:
     # bool is an int subclass in Python, so use an exact type check.
     if type(value) is not int or not 1 <= value <= 65_535:
-        errors.append(_issue(field, "invalid_port", "شماره پورت باید عدد صحیحی بین ۱ تا ۶۵۵۳۵ باشد."))
+        errors.append(_issue(field, "invalid_port", "Port must be an integer from 1 to 65535."))
         return 0
     return value
 
@@ -160,25 +160,25 @@ def _validate_generated_pair(
     for side, config in configs.items():
         nodes = config.get("nodes")
         if not isinstance(nodes, list) or [node.get("type") for node in nodes if isinstance(node, dict)] != expected_types[side]:
-            errors.append(_issue(f"{side}.nodes", "invalid_generated_graph", "ساختار داخلی Recipe با الگوی تأییدشده مطابقت ندارد."))
+            errors.append(_issue(f"{side}.nodes", "invalid_generated_graph", "The generated graph does not match the approved recipe topology."))
             continue
 
         by_name: dict[str, Mapping[str, Any]] = {}
         for node in nodes:
             if not isinstance(node, dict) or not isinstance(node.get("name"), str):
-                errors.append(_issue(f"{side}.nodes", "invalid_generated_graph", "نام یکی از Nodeهای تولیدشده معتبر نیست."))
+                errors.append(_issue(f"{side}.nodes", "invalid_generated_graph", "A generated node name is invalid."))
                 continue
             if node["name"] in by_name:
-                errors.append(_issue(f"{side}.nodes", "duplicate_node", "نام Node تکراری تولید شده است."))
+                errors.append(_issue(f"{side}.nodes", "duplicate_node", "A generated node name is duplicated."))
             by_name[node["name"]] = node
 
         for index, node in enumerate(nodes):
             expected_next = nodes[index + 1]["name"] if index + 1 < len(nodes) else None
             actual_next = node.get("next")
             if expected_next is None and actual_next is not None:
-                errors.append(_issue(f"{side}.nodes.{node['name']}.next", "invalid_chain_end", "آخرین Node نباید next داشته باشد."))
+                errors.append(_issue(f"{side}.nodes.{node['name']}.next", "invalid_chain_end", "The final node must not define a next reference."))
             elif expected_next is not None and actual_next != expected_next:
-                errors.append(_issue(f"{side}.nodes.{node['name']}.next", "broken_chain", "اتصال Nodeها در زنجیره معتبر نیست."))
+                errors.append(_issue(f"{side}.nodes.{node['name']}.next", "broken_chain", "The generated node chain is invalid."))
         node_maps[side] = by_name
 
     if errors or set(node_maps) != {"client", "server"}:
@@ -206,7 +206,7 @@ def _validate_generated_pair(
     )
     for passed, field in checks:
         if not passed:
-            errors.append(_issue(field, "pair_mismatch", "تنظیمات دو سر تونل با یکدیگر سازگار نیستند."))
+            errors.append(_issue(field, "pair_mismatch", "Client and Server settings do not match."))
 
     return errors
 
@@ -234,7 +234,7 @@ def build_tcp_encrypted_forward(
             "ok": False,
             "recipe": {"id": RECIPE_ID, "version": RECIPE_VERSION},
             "configs": None,
-            "errors": [_issue("request", "invalid_request", "اطلاعات ورودی باید یک شیء معتبر باشد.")],
+            "errors": [_issue("request", "invalid_request", "The request must be a valid object.")],
             "warnings": [],
         }
 
@@ -243,7 +243,7 @@ def build_tcp_encrypted_forward(
         (str(key) for key in request.keys() if not isinstance(key, str) or key not in _ALLOWED_INPUTS)
     )
     for unknown in unknown_fields:
-        errors.append(_issue(unknown, "unknown_field", "این گزینه در نسخه فعلی این روش پشتیبانی نمی‌شود."))
+        errors.append(_issue(unknown, "unknown_field", "This field is not supported by the selected recipe."))
 
     local_port = _port(request.get("local_port"), "local_port", errors)
     server_address = _normalise_host(request.get("server_address"), "server_address", errors)
@@ -270,7 +270,7 @@ def build_tcp_encrypted_forward(
             "ok": False,
             "recipe": {"id": RECIPE_ID, "version": RECIPE_VERSION},
             "configs": None,
-            "errors": [_issue("secret", "secret_generation_failed", "تولید کلید امن برای تونل ناموفق بود.")],
+            "errors": [_issue("secret", "secret_generation_failed", "Secure tunnel secret generation failed.")],
             "warnings": [],
         }
 
@@ -279,7 +279,7 @@ def build_tcp_encrypted_forward(
             "ok": False,
             "recipe": {"id": RECIPE_ID, "version": RECIPE_VERSION},
             "configs": None,
-            "errors": [_issue("secret", "secret_generation_failed", "تولید کلید امن برای تونل ناموفق بود.")],
+            "errors": [_issue("secret", "secret_generation_failed", "Secure tunnel secret generation failed.")],
             "warnings": [],
         }
     if not isinstance(salt, str) or not salt or len(salt.encode("utf-8")) > MAX_SECRET_BYTES:
@@ -287,7 +287,7 @@ def build_tcp_encrypted_forward(
             "ok": False,
             "recipe": {"id": RECIPE_ID, "version": RECIPE_VERSION},
             "configs": None,
-            "errors": [_issue("secret", "salt_generation_failed", "تولید مقدار salt امن برای تونل ناموفق بود.")],
+            "errors": [_issue("secret", "salt_generation_failed", "Secure salt generation failed.")],
             "warnings": [],
         }
 
@@ -362,7 +362,7 @@ def build_tcp_encrypted_forward(
             "id": RECIPE_ID,
             "version": RECIPE_VERSION,
             "goal_id": GOAL_ID,
-            "title": "انتقال رمزگذاری‌شده سرویس TCP بین دو سرور",
+            "title": "Encrypted TCP Service Forwarding",
         },
         "configs": {
             "client": {"file_name": "waterwall-client.json", "config": client_config},
@@ -394,10 +394,10 @@ def build_tcp_encrypted_forward(
             "application_traffic": "not_checked",
         },
         "warnings": [
-            "این روش از AEAD برای رمزگذاری جریان TCP استفاده می‌کند، اما TLS نیست و گواهی TLS یا ظاهر HTTPS ایجاد نمی‌کند.",
-            "پورت سرور باید از بیرون قابل دسترسی باشد. این نسخه هیچ Firewall، NAT، Route یا تنظیم شبکه‌ای را تغییر نمی‌دهد.",
-            "هر دو فایل کانفیگ شامل secret مشترک هستند؛ آن‌ها را محرمانه نگه دارید و در مخزن عمومی یا پیام‌رسان ناامن قرار ندهید.",
-            "طبق مستندات Core، قالب TCP این نود تشخیص مستقل replay برای رکورد معتبر تکرارشده ندارد؛ برای کاربردهای حساس به تازگی داده باید این محدودیت را در نظر بگیرید.",
+            "This recipe uses WaterWall AEAD record encryption. It is not TLS and does not provide a TLS certificate handshake or make the connection appear as HTTPS.",
+            "The destination listener port must be reachable from the source server. This recipe does not change firewall, NAT, routes, sysctl, or network interfaces.",
+            "Both generated config files contain the same shared secret. Keep them private and never publish them or send them through an untrusted channel.",
+            "The official Core documentation states that TCP stream mode does not independently detect replay of a previously valid record. Account for this limitation when the application requires freshness or replay rejection.",
         ],
         "runtime_validation_required": True,
     }
