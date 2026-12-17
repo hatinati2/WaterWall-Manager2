@@ -153,7 +153,7 @@ The installed panel must always use the direct-IP HTTP URL shape:
 http://SERVER_IP:PORT/PRIVATE_PATH/
 ```
 
-This is non-negotiable. Do not require a domain name, DNS record, reverse proxy, or HTTPS URL for the panel to be reachable. Use a user-selected free TCP port in 1024-65535 and an installer-generated random path (32-100 URL-safe characters). The path is sensitive and must not appear in ordinary HTTP access logs.
+This is non-negotiable. Do not require a domain name, DNS record, reverse proxy, or HTTPS URL for the panel to be reachable. Ask the installer/operator to enter the desired TCP port in 1024-65535; check that exact port for availability and ask again if it is occupied or unavailable—never auto-select a replacement. Generate the random private path (32-100 URL-safe characters) separately. The path is sensitive and must not appear in ordinary HTTP access logs.
 
 The panel must be served directly by the Manager 2 HTTP service below that path. Static assets, API endpoints, login, downloads and SPA routes must all share the same prefix; paths outside the prefix return not found. The frontend build must use relative assets so the random path is generated at install time without rebuilding the UI.
 
