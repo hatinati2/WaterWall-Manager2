@@ -71,7 +71,7 @@ source /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || die "This installer currently supports Ubuntu 24.04 or newer only."
 dpkg --compare-versions "${VERSION_ID:-0}" ge "24.04" || die "Ubuntu 24.04 or newer is required."
 
-for command_name in git python3 node npm systemctl getent useradd userdel groupdel install mkdir rmdir id stat chown chmod runuser curl dpkg; do
+for command_name in git python3 node npm systemctl getent useradd userdel groupdel install mkdir rmdir id stat chown chmod runuser curl dpkg seq; do
   command -v "$command_name" >/dev/null 2>&1 || die "$command_name is required. Install it before running this installer."
 done
 
@@ -102,7 +102,7 @@ wwm2_prompt_panel_install_settings || die "Panel setup was not completed."
 wwm2_panel_http_port_available "$WWM2_PANEL_HTTP_PORT" || die "The selected panel port is no longer available."
 
 log "Creating the dedicated Manager 2 service account."
-useradd --system --create-home --home-dir "$STATE_DIR" --shell /usr/sbin/nologin "$ACCOUNT_NAME"
+useradd --system --user-group --create-home --home-dir "$STATE_DIR" --shell /usr/sbin/nologin "$ACCOUNT_NAME"
 INSTALL_ACCOUNT_CREATED=1
 chmod 0700 "$STATE_DIR"
 
@@ -129,8 +129,8 @@ chown -R root:"$ACCOUNT_NAME" "$INSTALL_ROOT"
 chmod -R g+rX,o-rwx "$INSTALL_ROOT"
 
 log "Writing private administrator and panel settings."
-wwm2_write_manager_env "$ENV_DIR" "$ENV_FILE" || die "Could not write the private panel environment file."
 INSTALL_ENV_DIR_CREATED=1
+wwm2_write_manager_env "$ENV_DIR" "$ENV_FILE" || die "Could not write the private panel environment file."
 chown root:"$ACCOUNT_NAME" "$ENV_DIR"
 chmod 0750 "$ENV_DIR"
 
