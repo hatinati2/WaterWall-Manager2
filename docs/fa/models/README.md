@@ -35,3 +35,10 @@
 7. انتشار آموزش فارسی شامل نصب، پیکربندی، اجرا، تست، عیب‌یابی، محدودیت‌ها و بازگشت امن.
 
 به‌هیچ‌وجه صرفاً به دلیل وجود یک ترکیب نظری از Nodeها، یک مدل در پنل فعال نمی‌شود.
+
+
+## Available in Manager 2
+
+- [Encrypted TCP forwarding](tcp-encrypted-forwarding.md) — Ready.
+- [Encrypted TCP forwarding with Mux](tcp-mux-encrypted-forwarding.md) — Ready in the modular recipe engine; Core roundtrip CI validation runs on pull requests.
+- TLS and Half-Duplex modules — Core-supported building blocks; Manager 2 integration is pending.

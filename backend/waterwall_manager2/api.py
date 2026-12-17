@@ -23,7 +23,13 @@ from starlette.concurrency import run_in_threadpool
 from waterwall_manager2 import auth
 from waterwall_manager2.diagnostics import DiagnosticStore, new_request_id
 from waterwall_manager2.core_runtime import CoreRuntime, CoreRuntimeError
-from waterwall_manager2.recipes.registry import build_recipe
+from waterwall_manager2.modules.registry import MODULE_ENGINE_VERSION, list_modules
+from waterwall_manager2.recipes.registry import (
+    DEFAULT_RECIPE_ID,
+    build_recipe,
+    get_recipe_info,
+    list_recipes,
+)
 from waterwall_manager2.request_security import (
     InvalidHostHeader,
     InvalidOriginHeader,
@@ -55,6 +61,7 @@ _ALLOWED_ERROR_CODES = {
     "secret_generation_failed",
     "salt_generation_failed",
     "unsupported_recipe",
+    "invalid_module_stack",
     "core_not_configured",
     "core_control_unavailable",
     "core_start_failed",
@@ -160,6 +167,16 @@ async def panel_path_auth_and_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
+
+
+@app.get("/api/modules")
+async def module_catalog() -> dict[str, Any]:
+    """Describe Manager 2 modules and recipes without exposing mutable builders."""
+    return {
+        "engine_version": MODULE_ENGINE_VERSION,
+        "modules": list_modules(),
+        "recipes": list_recipes(),
+    }
 
 
 @app.get("/api/health")
@@ -282,9 +299,10 @@ async def core_status() -> dict[str, Any]:
 
 @app.post("/api/core/apply")
 async def core_apply(request: Request) -> JSONResponse:
-    """Generate an approved pair, apply the selected local side, and start Core."""
+    """Generate an allowlisted recipe pair, apply the selected side, and start Core."""
     request_id = new_request_id()
     started = time.monotonic()
+    diagnostic_recipe_id = "unknown"
     try:
         raw = await request.body()
         if len(raw) > 16_384:
@@ -293,9 +311,14 @@ async def core_apply(request: Request) -> JSONResponse:
         if not isinstance(body, dict):
             raise ValueError
         local_role = body.pop("local_role", None)
+        recipe_id = body.pop("recipe_id", DEFAULT_RECIPE_ID)
         if not isinstance(local_role, str) or local_role not in {"client", "server"}:
             raise CoreRuntimeError("invalid_core_package")
-        result = build_recipe("tcp.encrypted-forward", body)
+        if not isinstance(recipe_id, str) or not recipe_id or len(recipe_id) > 128:
+            raise CoreRuntimeError("invalid_core_package")
+        recipe_info = get_recipe_info(recipe_id)
+        diagnostic_recipe_id = recipe_info["id"] if recipe_info is not None else "unknown"
+        result = build_recipe(recipe_id, body)
         if not result.get("ok"):
             error = (result.get("errors") or [{}])[0]
             code = error.get("code") if isinstance(error, dict) else "invalid_request"
@@ -304,7 +327,7 @@ async def core_apply(request: Request) -> JSONResponse:
             diagnostics.record(
                 "RECIPE_BUILD_REJECTED",
                 request_id=request_id,
-                recipe_id="tcp.encrypted-forward",
+                recipe_id=diagnostic_recipe_id,
                 stage="input",
                 error_code=code,
             )
@@ -315,7 +338,12 @@ async def core_apply(request: Request) -> JSONResponse:
             side: result["configs"][side]["config"]
             for side in ("client", "server")
         }
-        applied = await run_in_threadpool(CoreRuntime().apply_pair, configs, local_role=local_role)
+        applied = await run_in_threadpool(
+            CoreRuntime().apply_pair,
+            configs,
+            local_role=local_role,
+            recipe_id=recipe_id,
+        )
         result["request_id"] = request_id
         result["local_role"] = local_role
         result["peer_package"] = applied["peer_package"]
@@ -333,13 +361,13 @@ async def core_apply(request: Request) -> JSONResponse:
         diagnostics.record(
             "CONFIG_ACCEPTANCE_NOT_CHECKED",
             request_id=request_id,
-            recipe_id="tcp.encrypted-forward",
+            recipe_id=diagnostic_recipe_id,
             stage="config-acceptance",
         )
         diagnostics.record(
             "CORE_CONFIGURATION_APPLIED",
             request_id=request_id,
-            recipe_id="tcp.encrypted-forward",
+            recipe_id=diagnostic_recipe_id,
             stage="service-startup",
             duration_ms=max(0, int((time.monotonic() - started) * 1000)),
         )
@@ -348,7 +376,7 @@ async def core_apply(request: Request) -> JSONResponse:
         diagnostics.record(
             "CORE_SERVICE_OPERATION_FAILED",
             request_id=request_id,
-            recipe_id="tcp.encrypted-forward",
+            recipe_id=diagnostic_recipe_id,
             stage="service-startup",
             error_code=exc.code,
         )
@@ -395,10 +423,11 @@ async def core_import(request: Request) -> JSONResponse:
         if not isinstance(body, dict) or set(body) != {"package"}:
             raise ValueError
         imported = await run_in_threadpool(CoreRuntime().import_package, body["package"])
+        imported_recipe_id = imported["status"].get("recipe_id") or "unknown"
         diagnostics.record(
             "CORE_CONFIGURATION_APPLIED",
             request_id=request_id,
-            recipe_id="tcp.encrypted-forward",
+            recipe_id=imported_recipe_id,
             stage="package-import",
         )
         return JSONResponse({
@@ -412,7 +441,7 @@ async def core_import(request: Request) -> JSONResponse:
         diagnostics.record(
             "CORE_CONFIGURATION_REJECTED",
             request_id=request_id,
-            recipe_id="tcp.encrypted-forward",
+            recipe_id="unknown",
             stage="package-import",
             error_code=exc.code,
         )
@@ -423,7 +452,7 @@ async def core_import(request: Request) -> JSONResponse:
                 "errors": [{
                     "field": "package",
                     "code": exc.code,
-                    "message": "The configuration package is not a valid Manager 2 TCP Recipe package.",
+                    "message": "The configuration package is not a valid Manager 2 partner package.",
                 }],
             },
             status_code=400,
@@ -530,14 +559,14 @@ async def export_logs() -> dict[str, Any]:
     return diagnostics.export_bundle(limit=200)
 
 
-@app.post("/api/recipes/tcp.encrypted-forward/build")
-async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
+@app.post("/api/recipes/{recipe_id}/build")
+async def build_recipe_endpoint(recipe_id: str, request: Request) -> JSONResponse:
     started = time.monotonic()
     request_id = new_request_id()
     diagnostics.record(
         "RECIPE_BUILD_STARTED",
         request_id=request_id,
-        recipe_id="tcp.encrypted-forward",
+        recipe_id=(recipe_id if get_recipe_info(recipe_id) is not None else "unknown"),
         stage="generate-pair",
     )
 
@@ -549,7 +578,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
         if not isinstance(body, dict):
             body = None
 
-        result = build_recipe("tcp.encrypted-forward", body)
+        result = build_recipe(recipe_id, body)
         duration_ms = max(0, int((time.monotonic() - started) * 1000))
         result["request_id"] = request_id
 
@@ -557,7 +586,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
             diagnostics.record(
                 "RECIPE_BUILD_SUCCEEDED",
                 request_id=request_id,
-                recipe_id="tcp.encrypted-forward",
+                recipe_id=(recipe_id if get_recipe_info(recipe_id) is not None else "unknown"),
                 stage="generate-pair",
                 duration_ms=duration_ms,
             )
@@ -568,6 +597,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
                 error_code = "invalid_request"
             stage = "pair-validation" if error_code in {
                 "pair_mismatch",
+                "invalid_module_stack",
                 "invalid_generated_graph",
                 "duplicate_node",
                 "invalid_chain_end",
@@ -576,7 +606,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
             diagnostics.record(
                 "RECIPE_BUILD_REJECTED",
                 request_id=request_id,
-                recipe_id="tcp.encrypted-forward",
+                recipe_id=(recipe_id if get_recipe_info(recipe_id) is not None else "unknown"),
                 stage=stage,
                 error_code=error_code,
                 duration_ms=duration_ms,
@@ -587,7 +617,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
         diagnostics.record(
             "RECIPE_BUILD_REJECTED",
             request_id=request_id,
-            recipe_id="tcp.encrypted-forward",
+            recipe_id=(recipe_id if get_recipe_info(recipe_id) is not None else "unknown"),
             stage="input",
             error_code="invalid_request",
         )
@@ -609,7 +639,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
         diagnostics.record(
             "UNEXPECTED_ERROR",
             request_id=request_id,
-            recipe_id="tcp.encrypted-forward",
+            recipe_id=(recipe_id if get_recipe_info(recipe_id) is not None else "unknown"),
             stage="generate-pair",
             error_code="unexpected_error",
             exception=exc,

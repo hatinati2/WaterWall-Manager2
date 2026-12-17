@@ -100,6 +100,88 @@ class LocalApiTests(unittest.TestCase):
         self.assertFalse(response.json()["installed"])
         self.assertNotIn("secret", response.text)
 
+    def test_module_catalog_reports_only_reviewed_manager_capabilities(self) -> None:
+        response = self.client.get(BASE_PATH + "/api/modules")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        modules = {item["id"]: item for item in payload["modules"]}
+        self.assertEqual(modules["security.encryption"]["status"], "ready")
+        self.assertEqual(modules["multiplexing.mux"]["status"], "ready")
+        self.assertEqual(modules["security.tls"]["status"], "integration_pending")
+        self.assertEqual(modules["flow.half-duplex"]["status"], "integration_pending")
+        recipes = {item["id"] for item in payload["recipes"]}
+        self.assertIn("tcp.encrypted-forward", recipes)
+        self.assertIn("tcp.mux-encrypted-forward", recipes)
+
+    def test_mux_recipe_applies_and_imports_as_a_versioned_pair(self) -> None:
+        def make_control():
+            state = {"active": False, "enabled": False}
+
+            def control(action: str):
+                if action == "status":
+                    return {
+                        "active_state": "active" if state["active"] else "inactive",
+                        "unit_state": "enabled" if state["enabled"] else "disabled",
+                    }
+                if action in {"start", "restart"}:
+                    state.update(active=True, enabled=True)
+                    return None
+                if action == "stop":
+                    state.update(active=False, enabled=False)
+                    return None
+                raise AssertionError(action)
+
+            return control
+
+        first_runtime = CoreRuntime(
+            runtime_dir=Path(self.runtime_temp.name) / "mux-panel-a",
+            control_runner=make_control(),
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: first_runtime):
+            response = self.client.post(
+                BASE_PATH + "/api/core/apply",
+                json=dict(self.request_body(), local_role="client", recipe_id="tcp.mux-encrypted-forward"),
+            )
+        self.assertEqual(response.status_code, 200)
+        applied = response.json()
+        self.assertTrue(applied["ok"])
+        self.assertEqual(applied["recipe"]["id"], "tcp.mux-encrypted-forward")
+        self.assertEqual(applied["peer_package"]["recipe"], {
+            "id": "tcp.mux-encrypted-forward",
+            "version": "1.0.0",
+        })
+        client_nodes = applied["configs"]["client"]["config"]["nodes"]
+        self.assertEqual(
+            [node["type"] for node in client_nodes],
+            ["TcpListener", "MuxClient", "EncryptionClient", "TcpConnector"],
+        )
+
+        second_runtime = CoreRuntime(
+            runtime_dir=Path(self.runtime_temp.name) / "mux-panel-b",
+            control_runner=make_control(),
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: second_runtime):
+            imported = self.client.post(
+                BASE_PATH + "/api/core/import",
+                json={"package": applied["peer_package"]},
+            )
+        self.assertEqual(imported.status_code, 200)
+        imported_payload = imported.json()
+        self.assertTrue(imported_payload["ok"])
+        self.assertEqual(imported_payload["local_role"], "server")
+        self.assertEqual(imported_payload["core"]["recipe_id"], "tcp.mux-encrypted-forward")
+        saved_server = json.loads(
+            (second_runtime.runtime_dir / "tunnel.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            [node["type"] for node in saved_server["nodes"]],
+            ["TcpListener", "EncryptionServer", "MuxServer", "TcpConnector"],
+        )
+
     def test_core_apply_generates_and_starts_the_selected_local_side(self) -> None:
         control_state = {"active": False, "enabled": False}
 

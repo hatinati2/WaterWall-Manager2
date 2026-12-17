@@ -70,6 +70,15 @@ type DiagnosticBundle = {
   };
 };
 
+type ModuleCatalogEntry = {
+  id: string;
+  title: string;
+  category: string;
+  status: "ready" | "integration_pending";
+  summary: string;
+  integration_note?: string | null;
+};
+
 type CoreStatus = {
   installed: boolean;
   version?: string;
@@ -123,6 +132,9 @@ function App() {
   const [serverPort, setServerPort] = useState("");
   const [destinationAddress, setDestinationAddress] = useState("");
   const [destinationPort, setDestinationPort] = useState("");
+  const [selectedRecipeId, setSelectedRecipeId] = useState("tcp.encrypted-forward");
+  const [moduleCatalog, setModuleCatalog] = useState<ModuleCatalogEntry[]>([]);
+  const [moduleCatalogError, setModuleCatalogError] = useState("");
   const [building, setBuilding] = useState(false);
   const [result, setResult] = useState<BuildResult | null>(null);
   const [connectionError, setConnectionError] = useState("");
@@ -170,6 +182,9 @@ function App() {
       if (!response.ok) throw new Error("Core status is unavailable.");
       const status = (await response.json()) as CoreStatus;
       setCoreStatus(status);
+      if (status.recipe_id === "tcp.encrypted-forward" || status.recipe_id === "tcp.mux-encrypted-forward") {
+        setSelectedRecipeId(status.recipe_id);
+      }
       return status;
     } catch {
       setCoreStatusError("Could not read the local Core installation status.");
@@ -188,6 +203,35 @@ function App() {
     }
     void refreshCoreStatus();
   }, [authStatus?.authenticated, refreshCoreStatus]);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated) {
+      setModuleCatalog([]);
+      setModuleCatalogError("");
+      return;
+    }
+    let cancelled = false;
+    const loadModuleCatalog = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/modules`, {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Module catalog is unavailable.");
+        const payload = (await response.json()) as { modules?: ModuleCatalogEntry[] };
+        if (!cancelled) {
+          setModuleCatalog(Array.isArray(payload.modules) ? payload.modules : []);
+          setModuleCatalogError("");
+        }
+      } catch {
+        if (!cancelled) setModuleCatalogError("Could not load the module catalog.");
+      }
+    };
+    void loadModuleCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus?.authenticated]);
 
   const login = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -242,6 +286,7 @@ function App() {
     setCoreActionError("");
 
     const payload = {
+      recipe_id: selectedRecipeId,
       local_role: localRole,
       local_port: Number(localPort),
       client_listen_address: clientListenAddress.trim(),
@@ -524,7 +569,9 @@ function App() {
               <p className="eyebrow">AVAILABLE RECIPE</p>
               <h2>Forward a TCP service through another server</h2>
               <p className="muted">
-                Encrypted TCP forwarding · Recipe 1.1.0
+                {selectedRecipeId === "tcp.mux-encrypted-forward"
+                  ? "Multiplexed encrypted TCP forwarding · Recipe 1.0.0"
+                  : "Encrypted TCP forwarding · Recipe 1.1.0"}
               </p>
             </div>
             <span className="recipe-icon" aria-hidden="true">⇄</span>
@@ -537,7 +584,7 @@ function App() {
             </div>
             <span className="flow-arrow" aria-hidden="true">→</span>
             <div className="flow-node highlight">
-              <strong>Encrypted tunnel</strong>
+              <strong>{selectedRecipeId === "tcp.mux-encrypted-forward" ? "Mux + Encryption" : "Encrypted tunnel"}</strong>
               <span>WaterWall Core</span>
             </div>
             <span className="flow-arrow" aria-hidden="true">→</span>
@@ -555,6 +602,44 @@ function App() {
                 <option value="server">Server — the server that reaches the final service</option>
               </select>
               <small>Manager 2 applies only this side locally and prepares a partner package for the other server.</small>
+            </div>
+            <div className="field role-field">
+              <span>Connection handling</span>
+              <select
+                value={selectedRecipeId}
+                onChange={(event) => setSelectedRecipeId(event.target.value)}
+                disabled={building}
+              >
+                <option value="tcp.encrypted-forward">Standard encrypted forwarding</option>
+                <option value="tcp.mux-encrypted-forward">Multiplex concurrent connections (Mux)</option>
+              </select>
+              <small>
+                Mux lets concurrent logical connections share parent transport connections. Both servers must use the same selected method.
+              </small>
+            </div>
+            <div className="module-catalog" aria-label="WaterWall module catalog">
+              <div className="module-catalog-heading">
+                <div>
+                  <p className="eyebrow">MODULAR ENGINE</p>
+                  <strong>Available building blocks</strong>
+                </div>
+                <span>Catalog</span>
+              </div>
+              {moduleCatalogError && <p className="module-catalog-error">{moduleCatalogError}</p>}
+              <div className="module-catalog-grid">
+                {moduleCatalog.map((module) => (
+                  <article className="module-catalog-card" key={module.id}>
+                    <div className="module-catalog-card-heading">
+                      <strong>{module.title}</strong>
+                      <span className={module.status === "ready" ? "module-status ready" : "module-status pending"}>
+                        {module.status === "ready" ? "READY" : "INTEGRATION PENDING"}
+                      </span>
+                    </div>
+                    <p>{module.summary}</p>
+                    {module.integration_note && <small>{module.integration_note}</small>}
+                  </article>
+                ))}
+              </div>
             </div>
             <div className="form-section-title">
               <span className="step-number">1</span>

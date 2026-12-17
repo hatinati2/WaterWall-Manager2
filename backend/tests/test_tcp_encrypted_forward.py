@@ -230,7 +230,7 @@ class TcpEncryptedForwardRecipeTests(unittest.TestCase):
         self.assertEqual(source["nodes"][0]["settings"]["private-key"], "private-key-marker")
 
     def test_registry_is_static_and_maps_goal_to_only_approved_recipe(self) -> None:
-        self.assertEqual(resolve_goal(GOAL_ID), (RECIPE_ID,))
+        self.assertEqual(resolve_goal(GOAL_ID), (RECIPE_ID, "tcp.mux-encrypted-forward"))
         self.assertEqual(resolve_goal("arbitrary.goal"), ())
         unsupported = build_recipe("../../arbitrary", self.request)
         self.assertFalse(unsupported["ok"])
