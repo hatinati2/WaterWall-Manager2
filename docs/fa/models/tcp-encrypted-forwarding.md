@@ -12,7 +12,7 @@
 
 1. Manager 2 را نصب کنید و وارد پنل همان سرور شوید.
 2. در New Tunnel نقش محلی را **Client** انتخاب کنید.
-3. آدرس عمومی یا نام سرور B، پورت Listener سرور B، آدرس/پورت سرویس نهایی روی B و پورت محلی برنامه روی A را وارد کنید.
+3. آدرس Bind و پورت ورودی کاربران روی A، آدرس عمومی B، آدرس Bind و پورت WaterWall Listener روی B، و آدرس و پورت سرویس نهایی روی B را خودتان وارد کنید. هیچ آدرس یا پورتی از قبل قفل نشده است.
 4. روی **Apply & Start on This Server** بزنید. Core سمت Client روی سرور A ذخیره و اجرا می‌شود.
 5. روی **Download partner package** بزنید و فایل را دریافت کنید.
 
@@ -22,7 +22,7 @@
 2. در بخش **Import partner package** همان فایل را انتخاب کنید.
 3. پنل Recipe و زوج کامل Client/Server را دوباره اعتبارسنجی می‌کند، فقط پیکربندی Server را روی B اعمال می‌کند و Core را اجرا می‌کند.
 
-پس از این دو مرحله، از برنامهٔ روی A به `127.0.0.1:LOCAL_PORT` وصل شوید. وضعیت Core و دکمه‌های **Start / Stop / Restart** در هر پنل فقط سرویس همان سرور را کنترل می‌کنند.
+پس از این دو مرحله، کاربران به IP سرور A و پورت Client Listener که خودتان انتخاب کرده‌اید متصل می‌شوند. پورت Client Listener و پورت سرویس نهایی روی B می‌توانند یکسان باشند؛ پورت ارتباط WaterWall بین دو سرور مستقل است. وضعیت Core و دکمه‌های **Start / Stop / Restart** در هر پنل فقط سرویس همان سرور را کنترل می‌کنند.
 
 **امنیت بسته:** Partner package شامل Secret مشترک و هر دو پیکربندی است. آن را فقط با SCP/SSH یا شبکهٔ خصوصی مورداعتماد منتقل کنید؛ در GitHub عمومی یا چت ناامن ارسال نکنید.
 
@@ -32,28 +32,28 @@
 
 ## ۱. تصویر کلی
 
-**سرور A — سمت Client**
+**سرور A — ورودی عمومی کاربران و سمت Client**
 
-\`\`\`text
-Local application
+```text
+Public users
     |
-127.0.0.1:1080
+SERVER_A_PUBLIC_IP:CLIENT_LISTENER_PORT
     |
-TcpListener
+TcpListener (Client bind address: CLIENT_LISTEN_BIND_IP)
     |
 EncryptionClient
     |
 TcpConnector
     |
-Server B:9443
-\`\`\`
+Server B:WATERWALL_TRANSPORT_PORT
+```
 
-**سرور B — سمت Server**
+**سرور B — ورودی WaterWall و سرویس پروکسی نهایی**
 
-\`\`\`text
+```text
 Server A
     |
-0.0.0.0:9443
+SERVER_LISTEN_BIND_IP:WATERWALL_TRANSPORT_PORT
     |
 TcpListener
     |
@@ -61,10 +61,10 @@ EncryptionServer
     |
 TcpConnector
     |
-127.0.0.1:22 (example SSH service)
-\`\`\`
+DESTINATION_SERVICE_ADDRESS:DESTINATION_SERVICE_PORT
+```
 
-در این مثال، سرویس مقصد SSH روی سرور B است. می‌توان آدرس و پورت سرویس دیگری را جایگزین کرد، به شرط آنکه از خود سرور B قابل دسترسی باشد.
+در این نمونه، مدیر می‌تواند پورت ورودی کاربران روی A و پورت سرویس نهایی روی B را برابر انتخاب کند. پورت WaterWall transport مستقل است. آدرس Bind هر دو Listener و تمام پورت‌ها توسط مدیر انتخاب می‌شوند؛ مقدارهای این نمودار الزام یا مقدار ثابت محصول نیستند.
 
 ## ۲. اطلاعات موردنیاز
 
@@ -72,13 +72,17 @@ TcpConnector
 
 | ورودی | نمونه | توضیح |
 | --- | --- | --- |
-| Local port | \`1080\` | پورتی که برنامه محلی روی سرور A به آن وصل می‌شود |
-| Server address | \`203.0.113.10\` | IP عمومی یا hostname سرور B |
-| Server port | \`9443\` | پورتی که WaterWall روی سرور B گوش می‌دهد |
-| Destination address | \`127.0.0.1\` | آدرس سرویس نهایی از دید سرور B |
-| Destination port | \`22\` | پورت سرویس نهایی |
+| ورودی | نمونه | توضیح |
+| --- | --- | --- |
+| Client listener bind address | `0.0.0.0` | آدرسی که Listener ورودی روی A به آن bind می‌شود؛ می‌تواند IP یک interface هم باشد |
+| Client listener port | `15432` | پورت ورودی کاربران روی A؛ می‌تواند با پورت سرویس نهایی برابر باشد |
+| Server address | `SERVER_B_PUBLIC_IP` | IP عمومی یا hostname سرور B |
+| Server listener bind address | `0.0.0.0` | آدرسی که WaterWall روی B به آن bind می‌شود؛ قابل انتخاب است |
+| WaterWall transport port | `30000` | پورت ارتباط رمزگذاری‌شده بین دو Core؛ مستقل از پورت پروکسی |
+| Destination address | `127.0.0.1` | آدرس واقعی و قابل‌دسترسی سرویس نهایی از دید B |
+| Destination port | `15432` | پورت سرویس نهایی روی B |
 
-آدرس‌های \`203.0.113.0/24\` در این مثال محدوده مستندسازی هستند و IP واقعی سرور نیستند. IP واقعی خود را وارد کنید.
+`SERVER_B_PUBLIC_IP` یک placeholder مستنداتی است. مقدار واقعی سرور خود را وارد کنید. برای Destination address نیز آدرس واقعی و قابل‌دسترسی سرویس روی B را وارد کنید؛ `0.0.0.0` و `::` فقط برای Bind کردن Listener هستند و نباید مقصد Connector باشند.
 
 ## ۳. تولید Secret
 
@@ -105,7 +109,7 @@ TcpConnector
       "type": "TcpListener",
       "settings": {
         "address": "0.0.0.0",
-        "port": 9443,
+        "port": 30000,
         "nodelay": true
       },
       "next": "decrypt-in"
@@ -127,7 +131,7 @@ TcpConnector
       "type": "TcpConnector",
       "settings": {
         "address": "127.0.0.1",
-        "port": 22,
+        "port": 15432,
         "nodelay": true
       }
     }
@@ -152,8 +156,8 @@ TcpConnector
       "name": "local-entry",
       "type": "TcpListener",
       "settings": {
-        "address": "127.0.0.1",
-        "port": 1080,
+        "address": "0.0.0.0",
+        "port": 15432,
         "nodelay": true
       },
       "next": "encrypt-out"
@@ -175,7 +179,7 @@ TcpConnector
       "type": "TcpConnector",
       "settings": {
         "address": "SERVER_B_PUBLIC_IP_OR_HOSTNAME",
-        "port": 9443,
+        "port": 30000,
         "nodelay": true
       }
     }
@@ -236,29 +240,21 @@ TcpConnector
 
 ## ۷. ترتیب راه‌اندازی دستی (مسیر پیشرفته)
 
-۱. ابتدا روی سرور B فایل‌ها و کانفیگ را نصب کنید.
+۱. مطمئن شوید سرویس پروکسی تلگرام روی سرور B در آدرس مقصد انتخابی و پورت موردنظر گوش می‌دهد. برای بررسی Listener سرویس می‌توانید از `ss -lntp` استفاده کنید.
 
-۲. پورت TCP انتخاب‌شده (در این مثال 9443) را در Firewall سرور و پنل ارائه‌دهنده بررسی کنید. در صورت امکان فقط IP عمومی سرور A را مجاز کنید.
+۲. پورت WaterWall transport انتخاب‌شده روی B را در Firewall سرور و پنل ارائه‌دهنده فقط برای IP عمومی سرور A مجاز کنید.
 
-۳. WaterWall را روی سرور B اجرا کنید و مطمئن شوید بدون خطای config بالا آمده و روی پورت 9443 گوش می‌دهد.
+۳. پورت Client Listener روی A را طبق نیاز کاربران در Firewall باز کنید. چون این Listener عمومی است، سرویس را فقط به‌صورت آگاهانه در معرض اینترنت قرار دهید.
 
-۴. از سرور A دسترسی TCP به سرور B را آزمایش کنید:
+۴. پس از Apply/Import، از سرور A دسترسی TCP به Server B و پورت transport را بررسی کنید:
 
-\`\`\`bash
-nc -vz SERVER_B_PUBLIC_IP 9443
-\`\`\`
+```bash
+nc -vz SERVER_B_PUBLIC_IP WATERWALL_TRANSPORT_PORT
+```
 
 این تست فقط دسترسی TCP به listener را بررسی می‌کند؛ موفقیت آن به‌تنهایی handshake رمزنگاری یا سلامت سرویس نهایی را ثابت نمی‌کند.
 
-۵. روی سرور A، WaterWall را اجرا کنید.
-
-۶. از برنامه محلی روی سرور A به پورت محلی تونل وصل شوید. برای نمونه اگر سرویس نهایی SSH روی پورت 22 سرور B است:
-
-\`\`\`bash
-ssh -p 1080 USERNAME@127.0.0.1
-\`\`\`
-
-در این مرحله باید پاسخ سرویس SSH سرور B را دریافت کنید. موفقیت درخواست واقعی برنامه، شاهد قوی‌تری از صرفاً باز بودن پورت است.
+۵. در پایان، از یک کلاینت واقعی به IP عمومی سرور A و Client listener port متصل شوید و پاسخ پروکسی تلگرام را بررسی کنید. صرف فعال بودن systemd یا باز بودن پورت، عبور ترافیک کاربردی را ثابت نمی‌کند.
 
 ## ۸. عیب‌یابی
 
