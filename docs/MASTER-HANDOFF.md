@@ -19,9 +19,12 @@ The first encrypted TCP forwarding vertical slice is merged into `main` by squas
 - Merge commit: `b4e9c255374160402b38e9be2ca0c713f457ca3f`
 - The PR-head CI run before merge passed all three jobs: backend tests, frontend build and installer smoke.
 
-Additional two-panel integration coverage is being validated in Draft [PR #2](https://github.com/hatinati2/WaterWall-Manager2/pull/2), branch `test/two-manager-authenticated-core-roundtrip`, current branch head `862203bace0ab1419b78f65974571771fa6184e4`.
+The two-panel integration test is also merged into `main`:
+- Test PR: [PR #2](https://github.com/hatinati2/WaterWall-Manager2/pull/2)
+- Squash merge commit: `5383594ba1dfbf7933fa70e7cdcce67fc6a6bd46`
 - Integration-test code head `c93cbb12a4b275e9d847c32ff0cda164afc36f8b` passed all three CI jobs in [workflow 50122507600](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50122507600).
-- Later README and handoff-only changes are being rechecked by CI workflows [50123066541](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50123066541) and [50123074220](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50123074220).
+- The README/handoff-only follow-up also passed all three jobs in [workflows 50123066541](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50123066541) and [50123074220](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50123074220).
+- Post-merge CI is running for the merge commit in [workflow 50123858740](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50123858740).
 
 Implemented in `main`:
 - Fixed allowlisted Recipe registry and `tcp.encrypted-forward` generator for paired Client/Server configs.
