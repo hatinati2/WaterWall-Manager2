@@ -19,6 +19,11 @@ readonly INSTALL_LOG="$LOG_DIR/installer-output.log"
 readonly COOKIE_JAR="$LOG_DIR/cookies.txt"
 readonly RESPONSE="$LOG_DIR/response.json"
 
+command -v script >/dev/null 2>&1 || {
+  printf '%s\n' "The util-linux script command is required for the interactive installer smoke test." >&2
+  exit 2
+}
+
 for path in "$INSTALL_ROOT" "$ENV_DIR" "$SERVICE_FILE"; do
   [[ ! -e "$path" && ! -L "$path" ]] || {
     printf '%s\n' "Refusing to overwrite pre-existing path: $path" >&2
@@ -33,6 +38,14 @@ done
 cleanup() {
   local status=$?
   trap - EXIT
+  if (( status != 0 )); then
+    printf '\n[installer-smoke] Installer output (private path redacted):\n' >&2
+    if [[ -f "$INSTALL_LOG" ]]; then
+      sed -E 's#(Panel URL: http://SERVER_IP:[0-9]+)/[A-Za-z0-9_-]{32,100}/#\\1/[REDACTED]/#g' "$INSTALL_LOG" | tail -n 80 >&2
+    else
+      printf '%s\n' "Installer output was not created." >&2
+    fi
+  fi
   systemctl disable --now waterwall-manager2.service >/dev/null 2>&1 || true
   rm -f -- "$SERVICE_FILE"
   systemctl daemon-reload >/dev/null 2>&1 || true
