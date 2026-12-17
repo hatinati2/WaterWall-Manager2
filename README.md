@@ -6,14 +6,18 @@ The central promise: users explain what they want to achieve, enter only the ess
 
 This repository is the new implementation. The previous project, [WaterWall-Manager](https://github.com/hatinati2/WaterWall-Manager), is a technical reference—not the user-experience model to copy.
 
-## Start here
+## Project handoff and product definition
 
-- [Product vision, architecture, roadmap and master handoff](docs/PRODUCT-VISION-AND-HANDOFF.md)
+Read these documents before making project changes:
+
+1. [Complete Master Handoff — architecture, history, status, decisions, safety rules, and roadmap](docs/MASTER-HANDOFF.md)
+2. [Product Vision and detailed implementation notes](docs/PRODUCT-VISION-AND-HANDOFF.md)
 
 ## Authoritative technical sources
 
 - [Official WaterWall Core](https://github.com/radkesvat/WaterWall)
 - [Official WaterWall documentation](https://radkesvat.github.io/WaterWall-Docs/)
+- [Official documentation source repository](https://github.com/radkesvat/WaterWall-Docs)
 
 The official Core and documentation define what WaterWall can do. Manager 2 must not invent Node types, parameters, defaults, combinations, or protocol behavior.
 
@@ -28,4 +32,4 @@ The official Core and documentation define what WaterWall can do. Manager 2 must
 
 ## Current repository status
 
-This is the initial product-definition foundation. It is not yet a working Manager application. Implementation status must be updated only after code and tests exist in this repository.
+The current main branch contains the initial documentation foundation. It is not yet a working Manager application. Backend, frontend, Recipe Engine, APIs, automated tests, installation and deployment must be marked implemented only after code and tests exist in this repository.
