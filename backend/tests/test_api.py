@@ -10,17 +10,22 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from waterwall_manager2.api import app, diagnostics
+from waterwall_manager2.core_runtime import CoreRuntime, CoreRuntimeError
+from waterwall_manager2.core_runtime import make_peer_package
 
 BASE_PATH = "/manager2"
 
 
 class LocalApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.runtime_temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.runtime_temp.cleanup)
         self.env = patch.dict(
             os.environ,
             {
                 "WATERWALL_MANAGER2_DEV_MODE": "1",
                 "WATERWALL_MANAGER2_BASE_PATH": "",
+                "WATERWALL_MANAGER2_CORE_RUNTIME_DIR": self.runtime_temp.name,
             },
         )
         self.env.start()
@@ -92,6 +97,83 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()["installed"])
         self.assertNotIn("secret", response.text)
+
+    def test_core_apply_generates_and_starts_the_selected_local_side(self) -> None:
+        control_state = {"active": False, "enabled": False}
+
+        def control(action: str):
+            if action == "status":
+                return {
+                    "active_state": "active" if control_state["active"] else "inactive",
+                    "unit_state": "enabled" if control_state["enabled"] else "disabled",
+                }
+            if action == "start":
+                control_state.update(active=True, enabled=True)
+                return None
+            if action == "restart":
+                control_state.update(active=True, enabled=True)
+                return None
+            if action == "stop":
+                control_state.update(active=False, enabled=False)
+                return None
+            raise AssertionError(action)
+
+        runtime = CoreRuntime(
+            runtime_dir=self.runtime_temp.name,
+            control_runner=control,
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: runtime):
+            response = self.client.post(
+                BASE_PATH + "/api/core/apply",
+                json=dict(self.request_body(), local_role="server"),
+            )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["local_role"], "server")
+        self.assertEqual(payload["peer_package"]["target_role"], "client")
+        self.assertEqual(payload["core"]["runtime_state"], "active")
+        saved = json.loads((Path(self.runtime_temp.name) / "tunnel.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved, payload["configs"]["server"]["config"])
+        event_codes = {event["event_code"] for event in self.client.get(BASE_PATH + "/api/logs").json()["events"]}
+        self.assertIn("CORE_CONFIGURATION_APPLIED", event_codes)
+
+    def test_core_apply_rejects_invalid_or_unhashable_role(self) -> None:
+        response = self.client.post(
+            BASE_PATH + "/api/core/apply",
+            json=dict(self.request_body(), local_role=[]),
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(response.json()["ok"])
+
+    def test_core_import_rejects_modified_topology_before_control_action(self) -> None:
+        generated = self.client.post(
+            BASE_PATH + "/api/recipes/tcp.encrypted-forward/build",
+            json=self.request_body(),
+        ).json()
+        package = make_peer_package(
+            {
+                "client": generated["configs"]["client"]["config"],
+                "server": generated["configs"]["server"]["config"],
+            },
+            target_role="server",
+        )
+        package["configs"]["server"]["nodes"][0]["settings"]["address"] = "127.0.0.1"
+        response = self.client.post(BASE_PATH + "/api/core/import", json={"package": package})
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["ok"])
+
+    def test_core_action_cannot_start_without_an_applied_recipe(self) -> None:
+        response = self.client.post(BASE_PATH + "/api/core/action", json={"action": "start"})
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(response.json()["ok"])
+        self.assertEqual(response.json()["errors"][0]["code"], "core_not_configured")
+
+    def test_core_peer_package_requires_an_applied_pair(self) -> None:
+        response = self.client.get(BASE_PATH + "/api/core/peer-package")
+        self.assertEqual(response.status_code, 404)
 
     def test_build_returns_paired_configs_and_request_id(self) -> None:
         response = self.client.post(

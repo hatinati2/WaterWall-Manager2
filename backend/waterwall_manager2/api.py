@@ -289,7 +289,7 @@ async def core_apply(request: Request) -> JSONResponse:
         if not isinstance(body, dict):
             raise ValueError
         local_role = body.pop("local_role", None)
-        if local_role not in {"client", "server"}:
+        if not isinstance(local_role, str) or local_role not in {"client", "server"}:
             raise CoreRuntimeError("invalid_core_package")
         result = build_recipe("tcp.encrypted-forward", body)
         if not result.get("ok"):
