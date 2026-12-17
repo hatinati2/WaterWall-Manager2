@@ -96,6 +96,24 @@ All these surfaces use English and an LTR layout. Do not add a language selector
 
 Persian is used in the separate GitHub documentation area under `docs/fa/`. The root README links to that documentation. Every Manager 2 Recipe that becomes available must have a Persian installation/operation guide covering requirements, configuration, deployment steps, tests, troubleshooting and limitations. Do not publish a guide as ready for a model that is not implemented and tested; mark planned models clearly.
 
+## A4. Mandatory panel URL and deployment contract — owner decision (2026-12-17)
+
+The installed panel must always use the direct-IP HTTP URL shape:
+
+```text
+http://SERVER_IP:PORT/PRIVATE_PATH/
+```
+
+This is non-negotiable. Do not require a domain name, DNS record, reverse proxy, or HTTPS URL for the panel to be reachable. Use a user-selected free TCP port in 1024-65535 and an installer-generated random path (32-100 URL-safe characters). The path is sensitive and must not appear in ordinary HTTP access logs.
+
+The panel must be served directly by the Manager 2 HTTP service below that path. Static assets, API endpoints, login, downloads and SPA routes must all share the same prefix; paths outside the prefix return not found. The frontend build must use relative assets so the random path is generated at install time without rebuilding the UI.
+
+Provision one administrator account during installation. Store only a strong password hash, a high-entropy Session signing secret, and the random path in a root-owned private environment file. Use HttpOnly/SameSite session cookies and CSRF validation for state-changing API requests. Disable Uvicorn access logging so the private URL path is not recorded.
+
+**HTTP limitation:** HTTP does not encrypt passwords or Session cookies in transit. The random path is not encryption. The installer must clearly disclose this and must not silently open firewall rules. Documentation must tell operators to restrict the panel TCP port to trusted source IPs or use a private VPN/management network. Never claim transport confidentiality.
+
+The product UI and installer remain English-only. Persian instructions for the URL format, installation, and operations live under `docs/fa/`.
+
 ## A4. Simple must not mean unsafe or technically dishonest
 
 A simple UI must never:
