@@ -50,7 +50,7 @@ Not yet implemented/proven:
 - Automatic SSH/Agent deployment of the partner endpoint. The user transfers the package to the second server and imports it in that server's Manager2 panel.
 - Real two-VPS end-to-end testing over public/provider networks; current successful data-path tests use loopback on a single disposable runner.
 - A second independently installed Manager 2 systemd service in the two-panel CI test. Panel B runs as the dedicated unprivileged service account but has a test-only fixed-action Core process controller.
-- Long-duration health, performance, upgrade/uninstall qualification, persistent Diagnostics, or automatic remote support upload.
+- Automated uninstall, backup/restore, live-VPS upgrade verification, long-duration health/performance qualification, persistent Diagnostics, or automatic remote support upload. The in-place panel updater has isolated CI coverage, but has not yet been executed on the owner's existing VPS installations.
 - Any firewall, NAT, route, sysctl, interface or unrelated WaterWall service changes.
 
 Do not conflate Core service startup with real remote-network reachability. CI proves the pinned Core binary accepts this Recipe and carries actual TCP application data in isolated tests. It does not prove a production two-VPS deployment. Do not expose the HTTP panel to untrusted networks. PR #1 is merged; do not claim remote-host acceptance until an isolated two-host network test has actually been run.
@@ -78,8 +78,22 @@ CI evidence:
 
 Privacy and deployment boundaries:
 - Repository fixtures and docs use reserved documentation values or placeholders only. Never copy a user's live IP, hostname, port, panel path, username, credential or raw config into source, tests, screenshots, logs or docs.
-- This merge changes the repository only. It does not update an already installed VPS panel, modify a live Core service, or change any firewall/network setting.
-- Do not tell the owner that the updated form is available on an existing VPS until a safe upgrade path is available and the update is explicitly applied and verified on that host.
+- PR #4 itself changed the repository only; existing VPS installations require the separate in-place updater documented below. No VPS, Core process, firewall, or host network was changed by the repository merge.
+
+
+## Implemented update — Safe in-place panel updater
+
+The in-place application updater is implemented on this branch:
+- Script: `scripts/update.sh`
+- Intended command after merge: `curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/update.sh | sudo bash`
+- Each server is updated independently. The initial `scripts/install.sh` must not be rerun over an existing installation.
+- The updater validates the expected Ubuntu installation layout, restricted service account, systemd service wiring, and private settings file. It downloads the requested repository branch, prepares the new source and frontend, then builds a replacement Python virtual environment directly at its final absolute path (venv shebangs are path-specific).
+- The old application source and Python environment are retained temporarily until the new panel restarts and passes a loopback health check. Failure restores the old source/environment and attempts to restart the previous panel.
+- It preserves `/etc/waterwall-manager2/manager.env`, administrator credentials/hash, selected HTTP port, private URL path, session signing secret, systemd unit files, installed Core binary/manifest, and `/var/lib/waterwall-manager2` runtime files.
+- If the panel was active, only the panel service is restarted. If it was inactive, it remains stopped. The Core service is not stopped or restarted. The updater does not change firewall rules, routes, sysctl, interfaces, or other host networking.
+- The panel's in-memory Diagnostics buffer is cleared when the panel process restarts. No user passwords, live IPs, hostnames, panel paths, or actual service port values belong in the repository or update logs.
+- The installer smoke test invokes the updater after installing the application, verifies the panel's existing signed session remains valid, and compares hashes of private settings, Core binary/manifest, Core runtime files, and systemd service definitions before and after the update.
+- This remains disposable-runner CI evidence, not proof that the owner's two VPS updates have run successfully. The owner performs the update command separately on each VPS; no remote action is performed by the assistant.
 
 # PART A — THE MOST IMPORTANT PRODUCT REQUIREMENT
 
