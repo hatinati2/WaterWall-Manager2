@@ -108,9 +108,11 @@ systemctl is-enabled --quiet waterwall-manager2.service
 [[ -f "$CORE_SERVICE_FILE" && -r "$CORE_CONTROL_DAEMON" && -f "$CORE_CONTROL_SERVICE_FILE" ]]
 [[ -S "$CORE_CONTROL_SOCKET" ]]
 [[ "$(stat -c '%a' "$CORE_CONTROL_SOCKET")" == "660" ]]
+[[ "$(stat -c '%G' "$CORE_CONTROL_SOCKET")" == "$ACCOUNT_NAME" ]]
 grep -q "ReadWritePaths=$STATE_DIR/core-runtime" "$CORE_SERVICE_FILE"
 systemctl is-active --quiet waterwall-manager2-core-control.service
 ! systemctl is-active --quiet waterwall-manager2-core.service
+[[ "$(stat -c '%a' "$CORE_CONTROL_SOCKET")" == "660" ]]
 
 CURRENT_STAGE="private panel path parsing"
 # Extract the generated private URL without printing or persisting it outside
@@ -161,6 +163,9 @@ curl --fail --silent --show-error \
   --cookie "$COOKIE_JAR" \
   -H "Origin: $origin" -H "X-CSRF-Token: $csrf_token" -H "Content-Type: application/json" \
   --data "$build_body" "$base_url/api/recipes/tcp.encrypted-forward/build" >"$RESPONSE"
+
+CURRENT_STAGE="official Core service and two-endpoint traffic roundtrip"
+python3 scripts/tests/core-roundtrip.py "$base_url" "$COOKIE_JAR" "$origin" "$csrf_token" "$ACCOUNT_NAME" "$CORE_BINARY" "$STATE_DIR"
 
 CURRENT_STAGE="recipe generation and diagnostics export"
 python3 - "$RESPONSE" "$base_url" "$COOKIE_JAR" "$origin" <<'PY'
