@@ -85,7 +85,7 @@ print("scrypt$16384$8$1$" + enc(salt) + "$" + enc(digest))
     exec {tty_fd}>&-
     printf '%s\n' "Could not hash the administrator password." >&2
     return 2
-  }"
+  }
   unset password confirmation
 
   WWM2_PANEL_BASE_PATH="/$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"

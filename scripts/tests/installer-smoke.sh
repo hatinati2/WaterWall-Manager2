@@ -18,9 +18,14 @@ readonly LOG_DIR="$(mktemp -d /tmp/wwm2-installer-smoke.XXXXXX)"
 readonly INSTALL_LOG="$LOG_DIR/installer-output.log"
 readonly COOKIE_JAR="$LOG_DIR/cookies.txt"
 readonly RESPONSE="$LOG_DIR/response.json"
+password=""
 
 command -v script >/dev/null 2>&1 || {
   printf '%s\n' "The util-linux script command is required for the interactive installer smoke test." >&2
+  exit 2
+}
+script --help 2>&1 | grep -q -- '--echo' || {
+  printf '%s\n' "The util-linux script command must support --echo=never to protect test credentials." >&2
   exit 2
 }
 
@@ -41,7 +46,7 @@ cleanup() {
   if (( status != 0 )); then
     printf '\n[installer-smoke] Installer output (private path redacted):\n' >&2
     if [[ -f "$INSTALL_LOG" ]]; then
-      sed -E 's#(Panel URL: http://SERVER_IP:[0-9]+)/[A-Za-z0-9_-]{32,100}/#\\1/[REDACTED]/#g' "$INSTALL_LOG" | tail -n 80 >&2
+      sed -E -e 's#(Panel URL: http://SERVER_IP:[0-9]+)/[A-Za-z0-9_-]{32,100}/#\\1/[REDACTED]/#g' -e "s#${password:-DUMMY_REDACTION_SENTINEL}#[REDACTED]#g" "$INSTALL_LOG" | tail -n 80 >&2
     else
       printf '%s\n' "Installer output was not created." >&2
     fi
@@ -64,9 +69,13 @@ admin_user="ci-admin"
 install_branch="${WATERWALL_MANAGER2_INSTALL_BRANCH:-main}"
 
 printf '%s\n' "$port" "YES" "$admin_user" "$password" "$password" \
-  | script -q -e -c "cd '$REPO_ROOT' && WATERWALL_MANAGER2_INSTALL_BRANCH='$install_branch' bash scripts/install.sh" /dev/null \
+  | script -q -e --echo=never -c "cd '$REPO_ROOT' && WATERWALL_MANAGER2_INSTALL_BRANCH='$install_branch' bash scripts/install.sh" /dev/null \
   >"$INSTALL_LOG"
 
+if grep -Fq -- "$password" "$INSTALL_LOG"; then
+  printf '%s\n' "Smoke test unexpectedly exposed its generated administrator password in terminal output." >&2
+  exit 1
+fi
 grep -q "Installation completed" "$INSTALL_LOG"
 grep -q "Panel URL: http://SERVER_IP:$port/" "$INSTALL_LOG"
 systemctl is-active --quiet waterwall-manager2.service
