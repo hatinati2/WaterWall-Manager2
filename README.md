@@ -41,7 +41,7 @@ The official Core and documentation define what WaterWall can do. Manager 2 must
 
 The first encrypted TCP forwarding vertical slice is merged into `main` (squash merge of [PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1)):
 
-- A fixed, allowlisted encrypted TCP forwarding Recipe that generates a matched Client and Server configuration pair.
+- A fixed-topology, allowlisted encrypted TCP forwarding Recipe that generates a matched Client and Server pair while accepting user-selected bind IPs and independent listener/transport/service ports.
 - Input, fixed-topology, and pair checks, plus recursive secret redaction.
 - A FastAPI panel API mounted beneath a single installer-generated private URL path.
 - An English-only, left-to-right React/Vite panel with administrator login, a beginner Wizard, and a **Logs & Diagnostics** section.
