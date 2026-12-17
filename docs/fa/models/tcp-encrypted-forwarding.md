@@ -66,21 +66,46 @@ DESTINATION_SERVICE_ADDRESS:DESTINATION_SERVICE_PORT
 
 در این نمونه، مدیر می‌تواند پورت ورودی کاربران روی A و پورت سرویس نهایی روی B را برابر انتخاب کند. پورت WaterWall transport مستقل است. آدرس Bind هر دو Listener و تمام پورت‌ها توسط مدیر انتخاب می‌شوند؛ مقدارهای این نمودار الزام یا مقدار ثابت محصول نیستند.
 
-## ۲. اطلاعات موردنیاز
+## ۲. ورودی‌های فرم و تطبیق دقیق با سورس WaterWall
 
-پیش از تولید config این اطلاعات را آماده کنید. مقدارهای ستون نمونه فقط برای توضیح‌اند و هیچ آدرس یا پورتی به‌صورت پیش‌فرض به کاربر تحمیل نمی‌شود:
+فرم Manager 2 چهار بخش دارد. نام Node و مسیر تنظیمات زیر همان چیزی است که Recipe در دو فایل config تولید می‌کند. این جدول کمک می‌کند آدرس‌های Bind با مقصدهای Connector اشتباه نشوند.
 
-| ورودی | نمونه | توضیح |
+### ۱. Client / `remote-transport` — `TcpConnector`
+
+| فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
 | --- | --- | --- |
-| Client listener bind address | `0.0.0.0` | آدرسی که Listener ورودی روی A به آن bind می‌شود؛ می‌تواند IP یک interface هم باشد |
-| Client listener port | `15432` | پورت ورودی کاربران روی A؛ می‌تواند با پورت سرویس نهایی برابر باشد |
-| Server address | `SERVER_B_PUBLIC_IP` | IP عمومی یا hostname سرور B |
-| Server listener bind address | `0.0.0.0` | آدرسی که WaterWall روی B به آن bind می‌شود؛ قابل انتخاب است |
-| WaterWall transport port | `30000` | پورت ارتباط رمزگذاری‌شده بین دو Core؛ مستقل از پورت پروکسی |
-| Destination address | `SERVICE_ADDRESS_REACHABLE_FROM_B` | آدرس واقعی و قابل‌دسترسی سرویس نهایی از دید B |
-| Destination port | `15432` | پورت سرویس نهایی روی B |
+| **Destination server address** | آدرس مقصد اتصال خروجی Client؛ باید از سرور Client قابل‌دسترسی باشد | Client / `remote-transport` / `TcpConnector` / `settings.address` |
 
-`SERVER_B_PUBLIC_IP` یک placeholder مستنداتی است. مقدار واقعی سرور خود را وارد کنید. برای Destination address نیز آدرس واقعی و قابل‌دسترسی سرویس روی B را وارد کنید؛ `0.0.0.0` و `::` فقط برای Bind کردن Listener هستند و نباید مقصد Connector باشند.
+### ۲. Server B / `remote-entry` — `TcpListener`
+
+| فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
+| --- | --- | --- |
+| **WaterWall listener bind address on Server B** | آدرسی که Listener سمت Server روی آن منتظر اتصال می‌ماند | Server / `remote-entry` / `TcpListener` / `settings.address` |
+| **WaterWall listener port on Server B** | پورت Listener سمت Server؛ پورت مقصد Connector در Client نیز دقیقاً همین مقدار است | Server / `remote-entry` / `TcpListener` / `settings.port` و Client / `remote-transport` / `TcpConnector` / `settings.port` |
+
+### ۳. Server B / `local-service` — `TcpConnector`
+
+| فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
+| --- | --- | --- |
+| **Final service address** | آدرس واقعی سرویسی که از دید Server B قابل‌دسترسی است | Server / `local-service` / `TcpConnector` / `settings.address` |
+| **Final service port** | پورت TCP همان سرویس نهایی | Server / `local-service` / `TcpConnector` / `settings.port` |
+
+### ۴. Client / `local-entry` — `TcpListener`
+
+| فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
+| --- | --- | --- |
+| **Client listener bind address** | آدرسی که Listener سمت Client برای کاربران یا برنامه‌ها روی آن گوش می‌دهد | Client / `local-entry` / `TcpListener` / `settings.address` |
+| **Client listener port** | پورت ورودی کاربران یا برنامه‌ها روی سرور Client | Client / `local-entry` / `TcpListener` / `settings.port` |
+
+### قواعد مهم برای واردکردن مقادیر
+
+- **Destination server address**، آدرس عمومی یا hostname سرور B است؛ این مقدار به Connector سمت Client داده می‌شود.
+- پورت WaterWall روی Server B فقط یک‌بار در فرم وارد می‌شود. همان مقدار هم پورت `TcpListener` روی Server B و هم پورت مقصد `TcpConnector` روی Client خواهد بود.
+- **WaterWall listener bind address on Server B** و **Client listener bind address** آدرس‌های Bind هستند. می‌توان برای هرکدام wildcard یا IP یک interface محلی را انتخاب کرد.
+- **Final service address** از دید Server B تفسیر می‌شود. اگر سرویس روی همان سرور B اجرا می‌شود، از آدرسی استفاده کنید که سرویس روی آن گوش می‌دهد؛ اگر روی میزبان دیگری است، آدرس واقعی و قابل‌دسترسی آن میزبان را وارد کنید.
+- `0.0.0.0` و `::` آدرس‌های wildcard برای Listener هستند و مقصد معتبر `TcpConnector` نیستند.
+- هیچ آدرس Bind، IP مقصد یا شماره‌پورتی در پنل به یک مقدار ثابت قفل نشده است. Listenerهای این Recipe باید از پورت 1024 تا 65535 استفاده کنند؛ پورت سرویس مقصد می‌تواند از 1 تا 65535 باشد.
+- پورت ورودی Client و پورت سرویس نهایی می‌توانند برابر باشند؛ پورت انتقال WaterWall یک پورت جداگانه است.
 
 ## ۳. تولید Secret
 
