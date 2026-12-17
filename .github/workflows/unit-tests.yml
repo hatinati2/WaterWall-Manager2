@@ -14,7 +14,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Check installer shell syntax
-        run: bash -n scripts/install.sh scripts/lib/*.sh
+        run: bash -n scripts/install.sh scripts/lib/*.sh scripts/tests/*.sh
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
