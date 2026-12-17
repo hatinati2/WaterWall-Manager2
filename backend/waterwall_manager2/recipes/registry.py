@@ -25,7 +25,7 @@ def build_recipe(recipe_id: str, request: dict) -> dict:
             "errors": [{
                 "field": "recipe_id",
                 "code": "unsupported_recipe",
-                "message": "این روش در نسخه فعلی پشتیبانی نمی‌شود.",
+                "message": "This recipe is not supported in the current release.",
             }],
             "warnings": [],
         }
