@@ -268,7 +268,7 @@ function App() {
         </a>
         <div className="topbar-meta">
           <span className="status-dot" />
-          Local panel
+          HTTP panel
           <span className="version-pill">Preview 0.2.0</span>
           {authStatus.configured && (
             <button type="button" className="sign-out-button" onClick={() => void logout()}>Sign out</button>
@@ -499,7 +499,7 @@ function App() {
 
       <footer className="footer">
         <span>WaterWall Manager 2 · Preview 0.2.0</span>
-        <span>Local-only development panel · English UI</span>
+        <span>Direct IP panel · English UI</span>
       </footer>
     </main>
   );
@@ -523,7 +523,7 @@ function LogsPanel() {
       const data = (await response.json()) as { events: LogEvent[] };
       setEvents(data.events);
     } catch {
-      setError("Could not load diagnostic events. Check that the local API is running.");
+      setError("Could not load diagnostic events. Check that the panel service is running.");
     } finally {
       setLoading(false);
     }
@@ -554,7 +554,21 @@ function LogsPanel() {
     setShareMessage("");
     try {
       const report = await loadBundle();
-      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+      const reportText = JSON.stringify(report, null, 2);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(reportText);
+      } else {
+        const temporary = document.createElement("textarea");
+        temporary.value = reportText;
+        temporary.setAttribute("readonly", "true");
+        temporary.style.position = "fixed";
+        temporary.style.opacity = "0";
+        document.body.appendChild(temporary);
+        temporary.select();
+        const copied = document.execCommand("copy");
+        temporary.remove();
+        if (!copied) throw new Error("Clipboard access is unavailable.");
+      }
       setShareMessage("Sanitized report copied. Paste it into your approved private support channel.");
     } catch {
       setError("Could not copy the report. Try downloading it instead.");
