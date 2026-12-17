@@ -13,6 +13,12 @@ Read these documents before making project changes:
 1. [Complete Master Handoff — architecture, history, status, decisions, safety rules, and roadmap](docs/MASTER-HANDOFF.md)
 2. [Product Vision and detailed implementation notes](docs/PRODUCT-VISION-AND-HANDOFF.md)
 
+## Persian installation and operation guides
+
+- [راهنمای فارسی نصب و بهره‌برداری](docs/fa/README.md)
+
+All software surfaces are English-only: the web panel, installer, wizard, application messages, validation errors, notifications, logs, and generated UI text. Persian is reserved for the separate documentation section under `docs/fa/`.
+
 ## Authoritative technical sources
 
 - [Official WaterWall Core](https://github.com/radkesvat/WaterWall)
