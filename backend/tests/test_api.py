@@ -165,7 +165,7 @@ class LocalApiTests(unittest.TestCase):
             },
             target_role="server",
         )
-        package["configs"]["server"]["nodes"][0]["settings"]["address"] = "127.0.0.1"
+        package["configs"]["server"]["nodes"][0]["settings"]["port"] += 1
         response = self.client.post(BASE_PATH + "/api/core/import", json={"package": package})
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.json()["ok"])
