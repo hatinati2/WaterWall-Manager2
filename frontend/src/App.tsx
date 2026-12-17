@@ -576,7 +576,7 @@ function App() {
                 <small>Public IP address or hostname of Server B.</small>
               </label>
               <label className="field">
-                <span>WaterWall listener port</span>
+                <span>WaterWall transport listener port</span>
                 <input
                   inputMode="numeric"
                   type="number"
@@ -588,6 +588,17 @@ function App() {
                   required
                 />
                 <small>This is the WaterWall listener port on the destination server, not the final service port.</small>
+              </label>
+              <label className="field">
+                <span>WaterWall listener bind address on Server B</span>
+                <input
+                  autoComplete="off"
+                  placeholder="0.0.0.0, ::, or a local interface IP"
+                  value={serverListenAddress}
+                  onChange={(event) => setServerListenAddress(event.target.value)}
+                  required
+                />
+                <small>Bind the destination server's WaterWall transport listener to a wildcard address or a specific local interface IP.</small>
               </label>
               <label className="field">
                 <span>Final service address</span>
@@ -649,17 +660,7 @@ function App() {
                 />
                 <small>Users connect to the Client server on this TCP port.</small>
               </label>
-              <label className="field">
-                <span>Server WaterWall listener bind address</span>
-                <input
-                  autoComplete="off"
-                  placeholder="0.0.0.0, ::, or a local interface IP"
-                  value={serverListenAddress}
-                  onChange={(event) => setServerListenAddress(event.target.value)}
-                  required
-                />
-                <small>This address is bound on the destination server for encrypted transport. It is not the final service address.</small>
-              </label>
+
             </div>
             <div className="alert warning-alert" role="note">
               <strong>Listener exposure</strong>
