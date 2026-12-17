@@ -38,7 +38,7 @@ The first implementation slice is available on the `feat/first-tcp-encrypted-for
 - A pure Python generator for a paired, encrypted TCP forwarding Client/Server config.
 - Input, fixed-topology and endpoint-pair validation.
 - Automatic shared-secret generation and config redaction for logs/previews.
-- A 13-test standard-library unit suite.
+- A 14-test standard-library unit suite.
 
 Run the tests from the repository root:
 
