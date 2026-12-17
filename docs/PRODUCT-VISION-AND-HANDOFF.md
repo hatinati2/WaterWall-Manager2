@@ -398,7 +398,7 @@ Do not add a generic remote shell or arbitrary command endpoint. Remote work mus
 
 ### 5.5 Security decisions not yet inherited from Manager 1
 
-Do not automatically copy every Manager 1 product constraint into Manager 2. In particular, revisit Manager 1's HTTP-only panel contract, fixed port defaults, one-admin setup and per-server deployment model. These may be changed in Manager 2 after an explicit product/security design decision.
+Do not automatically copy every Manager 1 product constraint into Manager 2. Fixed port defaults, one-admin setup and per-server deployment model must be evaluated against Manager 2's own requirements. The HTTP-only panel contract is not open for reconsideration: the explicit Manager 2 owner decision recorded below requires direct-IP HTTP access and forbids making HTTPS, a domain, DNS, or a reverse proxy mandatory.
 
 The security principles themselves remain mandatory: protect secrets, authenticate remote operations, do not expose private keys, do not use arbitrary root execution, and do not claim security properties that are not implemented.
 
@@ -733,7 +733,7 @@ When tools are present, verify write capability with repository metadata or an a
 - Do not promise every WaterWall feature in the first release.
 - Do not introduce a plugin marketplace in the MVP.
 - Do not add arbitrary remote command execution.
-- Do not silently copy Manager 1 constraints such as HTTP-only or its exact per-server layout without reviewing the Manager 2 product requirements.
+- Do not silently copy Manager 1 constraints without reviewing Manager 2's product requirements. Manager 2's direct-IP HTTP-only panel contract is an explicit, mandatory owner decision and must not be changed.
 - Do not deploy to real hosts without explicit authorization.
 - Do not confuse CI/static validation with a working tunnel.
 
@@ -777,6 +777,6 @@ The installer must provision a single administrator, a strong password hash, a h
 
 The current development branch contains the first encrypted TCP forwarding Recipe, an English-only LTR panel with a beginner Wizard and Logs & Diagnostics, a path-mounted single-admin HTTP API, and an Ubuntu 24.04+ installer. Persian guides live under `docs/fa/`. See the root README and `docs/DEVELOPMENT.md` for current branch details. The current Draft PR is not merged.
 
-The latest verified CI at PR head fb5a7a0643e585b109f766723c2a2bf8b133ce1f passed 59 backend unit tests, the frontend production build and the complete isolated installer smoke test ([run 50116031534](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50116031534)). The smoke test installs the pinned official Core v1.6.4 with the panel, verifies the published SHA-256 and executable version, authenticates to the private-path panel, applies the canonical pair, starts two independent Core processes, transmits binary TCP data through the encrypted chain, verifies byte-exact echo, then exercises Restart and Stop. This proves local same-runner Core config acceptance and traffic, not two-VPS public-network deployment.
+The latest completed CI at branch head `f28003a9e79be296a2a2684d6c1eb474cc9a4b6b` passed 60 backend unit tests, the frontend production build, and the complete isolated installer smoke test ([run 50119120092](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50119120092)). The smoke test installs the pinned official Core v1.6.4 with the panel, verifies the published SHA-256 and executable version, authenticates to the private-path panel, applies the canonical pair, starts two independent Core processes under the restricted service account, transmits binary TCP data through the encrypted chain, verifies byte-exact echo, then exercises Start, Restart and Stop. The backend suite also tests a successful `/api/core/import` request using a separate second-panel runtime directory. This is not yet a full two-VPS deployment with two independent Manager 2 systemd installations or public-network reachability.
 
 The current panel workflow is role-first: apply Client or Server to the local Core, download the validated partner package, transfer it privately, import it in the other server's Manager2 panel, and manage the local Core service with Start/Stop/Restart. No SSH Agent or automatic remote endpoint deployment exists yet. The control broker uses a UID-checked Unix socket and fixed systemd actions; the panel itself has no sudo permission.
