@@ -30,7 +30,7 @@ def hash_password(password: str, *, salt: bytes | None = None) -> str:
     digest = hashlib.scrypt(
         password.encode("utf-8"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P
     )
-    return "scrypt\$\{\}\$\{\}\$\{\}\$\{\}\$\{\}".format(
+    return "scrypt${}${}${}${}${}".format(
         _SCRYPT_N,
         _SCRYPT_R,
         _SCRYPT_P,
