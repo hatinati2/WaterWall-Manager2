@@ -74,7 +74,7 @@ Implemented behavior:
 CI evidence:
 - PR workflow [50139808924](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50139808924) passed backend tests, frontend build, and installer smoke.
 - The second PR run [50139832802](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50139832802) also passed all three jobs.
-- A post-merge run is tracked at [50140263752](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50140263752); record its final result after completion.
+- The post-merge run [50140263752](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50140263752) also passed all three jobs.
 
 Privacy and deployment boundaries:
 - Repository fixtures and docs use reserved documentation values or placeholders only. Never copy a user's live IP, hostname, port, panel path, username, credential or raw config into source, tests, screenshots, logs or docs.
