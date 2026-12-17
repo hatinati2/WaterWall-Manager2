@@ -27,6 +27,12 @@ EVENTS: dict[str, tuple[str, str, str]] = {
     "API_REQUEST_FAILED": ("ERROR", "api", "An API request failed."),
     "UNEXPECTED_ERROR": ("ERROR", "app", "An unexpected application error occurred."),
     "DIAGNOSTICS_EXPORTED": ("INFO", "diagnostics", "A sanitized diagnostics report was exported."),
+    "CORE_CONFIGURATION_APPLIED": ("INFO", "runtime", "A validated tunnel configuration was applied to the local Core service."),
+    "CORE_CONFIGURATION_REJECTED": ("WARNING", "runtime", "A tunnel configuration package was rejected."),
+    "CORE_SERVICE_STARTED": ("INFO", "runtime", "The local WaterWall Core service was started."),
+    "CORE_SERVICE_STOPPED": ("INFO", "runtime", "The local WaterWall Core service was stopped."),
+    "CORE_SERVICE_RESTARTED": ("INFO", "runtime", "The local WaterWall Core service was restarted."),
+    "CORE_SERVICE_OPERATION_FAILED": ("ERROR", "runtime", "The local WaterWall Core service operation failed."),
 }
 
 _REQUEST_ID = re.compile(r"^[a-f0-9]{16,32}$")
@@ -44,6 +50,9 @@ _ALLOWED_STAGES = frozenset({
     "handshake",
     "traffic",
     "log-export",
+    "configuration",
+    "service-control",
+    "package-import",
     "request",
 })
 _ALLOWED_ERROR_CODES = frozenset({
@@ -63,6 +72,13 @@ _ALLOWED_ERROR_CODES = frozenset({
     "handshake_failed",
     "traffic_failed",
     "unexpected_error",
+    "core_control_unavailable",
+    "core_not_configured",
+    "core_start_failed",
+    "core_stop_failed",
+    "core_restart_failed",
+    "invalid_core_package",
+    "core_apply_failed",
     "wildcard_destination",
     "unknown_field",
     "invalid_request",

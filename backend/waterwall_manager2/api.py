@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 from waterwall_manager2 import auth
 from waterwall_manager2.diagnostics import DiagnosticStore, new_request_id
+from waterwall_manager2.core_runtime import CoreRuntime, CoreRuntimeError
 from waterwall_manager2.recipes.registry import build_recipe
 from waterwall_manager2.request_security import (
     InvalidHostHeader,
@@ -52,6 +53,13 @@ _ALLOWED_ERROR_CODES = {
     "secret_generation_failed",
     "salt_generation_failed",
     "unsupported_recipe",
+    "core_not_configured",
+    "core_control_unavailable",
+    "core_start_failed",
+    "core_stop_failed",
+    "core_restart_failed",
+    "invalid_core_package",
+    "core_apply_failed",
 }
 
 diagnostics = DiagnosticStore(max_events=500)
@@ -232,7 +240,7 @@ async def auth_logout() -> JSONResponse:
 
 @app.get("/api/core/status")
 async def core_status() -> dict[str, Any]:
-    """Report the checksum-verified local Core release installed with Manager 2."""
+    """Report the pinned Core release and its locally managed service state."""
     manifest_path = Path(
         os.environ.get(
             "WATERWALL_MANAGER2_CORE_MANIFEST",
@@ -242,7 +250,7 @@ async def core_status() -> dict[str, Any]:
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return {"installed": False, "runtime_state": "not_installed"}
+        return {"installed": False, **CoreRuntime().status()}
 
     digest = manifest.get("sha256") if isinstance(manifest, dict) else None
     if (
@@ -256,7 +264,7 @@ async def core_status() -> dict[str, Any]:
         or len(digest) != 64
         or any(character not in "0123456789abcdef" for character in digest)
     ):
-        return {"installed": False, "runtime_state": "manifest_invalid"}
+        return {"installed": False, **CoreRuntime().status()}
 
     return {
         "installed": True,
@@ -264,8 +272,226 @@ async def core_status() -> dict[str, Any]:
         "release": manifest["release"],
         "architecture": manifest["architecture"],
         "checksum_verified": True,
-        "runtime_state": manifest.get("runtime_state", "not_configured"),
+        **CoreRuntime().status(),
     }
+
+
+@app.post("/api/core/apply")
+async def core_apply(request: Request) -> JSONResponse:
+    """Generate an approved pair, apply the selected local side, and start Core."""
+    request_id = new_request_id()
+    started = time.monotonic()
+    try:
+        raw = await request.body()
+        if len(raw) > 16_384:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+        if not isinstance(body, dict):
+            raise ValueError
+        local_role = body.pop("local_role", None)
+        if local_role not in {"client", "server"}:
+            raise CoreRuntimeError("invalid_core_package")
+        result = build_recipe("tcp.encrypted-forward", body)
+        if not result.get("ok"):
+            error = (result.get("errors") or [{}])[0]
+            code = error.get("code") if isinstance(error, dict) else "invalid_request"
+            if code not in _ALLOWED_ERROR_CODES:
+                code = "invalid_request"
+            diagnostics.record(
+                "RECIPE_BUILD_REJECTED",
+                request_id=request_id,
+                recipe_id="tcp.encrypted-forward",
+                stage="input",
+                error_code=code,
+            )
+            result["request_id"] = request_id
+            return JSONResponse(result, status_code=200)
+
+        configs = {
+            side: result["configs"][side]["config"]
+            for side in ("client", "server")
+        }
+        applied = CoreRuntime().apply_pair(configs, local_role=local_role)
+        result["request_id"] = request_id
+        result["local_role"] = local_role
+        result["peer_package"] = applied["peer_package"]
+        result["core"] = applied["status"]
+        result["validation"]["exact_binary_config_acceptance"] = "startup_passed"
+        result["validation"]["service_startup"] = "passed"
+        diagnostics.record(
+            "CORE_CONFIGURATION_APPLIED",
+            request_id=request_id,
+            recipe_id="tcp.encrypted-forward",
+            stage="service-startup",
+            duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+        )
+        return JSONResponse(result)
+    except CoreRuntimeError as exc:
+        diagnostics.record(
+            "CORE_SERVICE_OPERATION_FAILED",
+            request_id=request_id,
+            recipe_id="tcp.encrypted-forward",
+            stage="service-startup",
+            error_code=exc.code,
+        )
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "core",
+                    "code": exc.code,
+                    "message": "Manager 2 could not apply and start the local Core service. Open Logs & Diagnostics for the operation code.",
+                }],
+                "configs": None,
+                "warnings": [],
+            },
+            status_code=503,
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "request",
+                    "code": "invalid_request",
+                    "message": "The request must be valid JSON and must not exceed 16384 bytes.",
+                }],
+                "configs": None,
+                "warnings": [],
+            },
+            status_code=400,
+        )
+
+
+@app.post("/api/core/import")
+async def core_import(request: Request) -> JSONResponse:
+    """Import a peer package generated by Manager 2; reject arbitrary Core JSON."""
+    request_id = new_request_id()
+    try:
+        raw = await request.body()
+        if len(raw) > 65_536:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+        if not isinstance(body, dict) or set(body) != {"package"}:
+            raise ValueError
+        imported = CoreRuntime().import_package(body["package"])
+        diagnostics.record(
+            "CORE_CONFIGURATION_APPLIED",
+            request_id=request_id,
+            recipe_id="tcp.encrypted-forward",
+            stage="package-import",
+        )
+        return JSONResponse({
+            "ok": True,
+            "request_id": request_id,
+            "local_role": imported["local_role"],
+            "peer_package": imported["peer_package"],
+            "core": imported["status"],
+        })
+    except CoreRuntimeError as exc:
+        diagnostics.record(
+            "CORE_CONFIGURATION_REJECTED",
+            request_id=request_id,
+            recipe_id="tcp.encrypted-forward",
+            stage="package-import",
+            error_code=exc.code,
+        )
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "package",
+                    "code": exc.code,
+                    "message": "The configuration package is not a valid Manager 2 TCP Recipe package.",
+                }],
+            },
+            status_code=400,
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "package",
+                    "code": "invalid_core_package",
+                    "message": "The configuration package must be valid JSON and must not exceed 65536 bytes.",
+                }],
+            },
+            status_code=400,
+        )
+
+
+@app.post("/api/core/action")
+async def core_action(request: Request) -> JSONResponse:
+    """Run one of the fixed Core service operations."""
+    request_id = new_request_id()
+    try:
+        raw = await request.body()
+        if len(raw) > 1024:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+        if not isinstance(body, dict) or set(body) != {"action"}:
+            raise ValueError
+        action = body["action"]
+        result = CoreRuntime().perform_action(action)
+        event_codes = {
+            "start": "CORE_SERVICE_STARTED",
+            "stop": "CORE_SERVICE_STOPPED",
+            "restart": "CORE_SERVICE_RESTARTED",
+        }
+        diagnostics.record(
+            event_codes[action],
+            request_id=request_id,
+            recipe_id="tcp.encrypted-forward",
+            stage="service-control",
+        )
+        return JSONResponse({"ok": True, "request_id": request_id, "core": result})
+    except CoreRuntimeError as exc:
+        diagnostics.record(
+            "CORE_SERVICE_OPERATION_FAILED",
+            request_id=request_id,
+            recipe_id="tcp.encrypted-forward",
+            stage="service-control",
+            error_code=exc.code,
+        )
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "core",
+                    "code": exc.code,
+                    "message": "The local Core service operation could not be completed.",
+                }],
+            },
+            status_code=503,
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        return JSONResponse(
+            {
+                "ok": False,
+                "request_id": request_id,
+                "errors": [{
+                    "field": "action",
+                    "code": "invalid_request",
+                    "message": "Choose one supported Core service action.",
+                }],
+            },
+            status_code=400,
+        )
+
+
+@app.get("/api/core/peer-package")
+async def core_peer_package() -> JSONResponse:
+    """Return the validated configuration package for the other endpoint."""
+    package = CoreRuntime().read_peer_package()
+    if package is None:
+        return JSONResponse({"detail": "No peer configuration package is available."}, status_code=404)
+    return JSONResponse(package)
 
 
 @app.get("/api/logs")

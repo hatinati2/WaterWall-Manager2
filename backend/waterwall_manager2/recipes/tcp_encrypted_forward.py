@@ -109,10 +109,24 @@ def _normalise_host(
     return ascii_host.lower()
 
 
-def _port(value: Any, field: str, errors: list[dict[str, str]]) -> int:
-    # bool is an int subclass in Python, so use an exact type check.
-    if type(value) is not int or not 1 <= value <= 65_535:
-        errors.append(_issue(field, "invalid_port", "Port must be an integer from 1 to 65535."))
+def _port(
+    value: Any,
+    field: str,
+    errors: list[dict[str, str]],
+    *,
+    minimum: int = 1,
+) -> int:
+    # Listener sockets run under the restricted Manager 2 service account,
+    # so they must not require privileged ports. Outbound destination ports
+    # may still be any TCP port, including common ports below 1024.
+    if type(value) is not int or not minimum <= value <= 65_535:
+        errors.append(
+            _issue(
+                field,
+                "invalid_port",
+                f"Port must be an integer from {minimum} to 65535.",
+            )
+        )
         return 0
     return value
 
@@ -245,9 +259,9 @@ def build_tcp_encrypted_forward(
     for unknown in unknown_fields:
         errors.append(_issue(unknown, "unknown_field", "This field is not supported by the selected recipe."))
 
-    local_port = _port(request.get("local_port"), "local_port", errors)
+    local_port = _port(request.get("local_port"), "local_port", errors, minimum=1024)
     server_address = _normalise_host(request.get("server_address"), "server_address", errors)
-    server_port = _port(request.get("server_port"), "server_port", errors)
+    server_port = _port(request.get("server_port"), "server_port", errors, minimum=1024)
     destination_address = _normalise_host(request.get("destination_address"), "destination_address", errors)
     destination_port = _port(request.get("destination_port"), "destination_port", errors)
 
