@@ -26,3 +26,10 @@ The workflow is available in the panel under **Server Pairing**:
 ## Evidence boundary
 
 CI covers the cryptographic invitation foundation, invitation-bound Noise handshake, wrong-PSK and tampered-request rejection, HTTP invitation creation and preview, and the exact private WebSocket path/subprotocol. The installer smoke test also starts two independent Manager 2 HTTP panel processes with separate state directories and performs the complete invitation, fingerprint check, Noise WebSocket exchange, reciprocal peer persistence and replay rejection between them over loopback. This is stronger than an in-process TestClient check, but it is still one CI runner and loopback; it is not evidence of reachability between two independent Internet hosts or a production security review.
+
+
+## Forget a paired identity
+
+The **Paired servers** list includes **Forget on this server**. This action removes only the selected remote public identity from the local Manager 2 registry. It does not notify or change the other Manager, revoke credentials on that server, stop Core, remove a tunnel, or change network settings. Repeat the action in the other panel to clear both local records.
+
+The Forget action requires an explicit confirmation and returns the local entry to the unpaired state. Do not treat it as a tunnel-removal operation; use **Current tunnel → Remove tunnel from this server** separately when you intend to remove the locally managed Core configuration.

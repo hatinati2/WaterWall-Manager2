@@ -511,6 +511,38 @@ function App() {
     }
   };
 
+  const forgetPairedServer = async (peer: PairingPeer) => {
+    const confirmed = window.confirm(
+      `Forget ${peer.manager_id} from this server only? The other Manager keeps its own peer record. This does not change any WaterWall tunnel.`,
+    );
+    if (!confirmed) return;
+    setPairingBusy(true);
+    setPairingError("");
+    setPairingNotice("");
+    try {
+      const response = await fetch(
+        `${API_BASE}/pairing/peers/${encodeURIComponent(peer.manager_id)}`,
+        {
+          method: "DELETE",
+          credentials: "same-origin",
+          headers: csrfToken ? { "X-CSRF-Token": csrfToken } : {},
+          cache: "no-store",
+        },
+      );
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setPairingError(payload.detail ?? "The paired server could not be forgotten on this installation.");
+        return;
+      }
+      setPairingNotice("The peer identity was forgotten on this server only. Repeat on the other Manager if needed.");
+      await refreshPairingPeers();
+    } catch {
+      setPairingError("Could not update the paired server list. Check the panel and try again.");
+    } finally {
+      setPairingBusy(false);
+    }
+  };
+
   const copyPairingInvitation = async () => {
     if (!pairingInvitation?.code) return;
     try {
@@ -1450,6 +1482,16 @@ function App() {
                     <div><span>Local role</span><strong>{peer.local_role === "client" ? "Client" : "Server"}</strong></div>
                     <div><span>Peer role</span><strong>{peer.peer_role === "client" ? "Client" : "Server"}</strong></div>
                     <div><span>Paired</span><strong>{formatDate(new Date(peer.paired_at * 1000).toISOString())}</strong></div>
+                    <div className="paired-peer-actions">
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={pairingBusy}
+                        onClick={() => void forgetPairedServer(peer)}
+                      >
+                        Forget on this server
+                      </button>
+                    </div>
                   </article>
                 ))}
               </div>
