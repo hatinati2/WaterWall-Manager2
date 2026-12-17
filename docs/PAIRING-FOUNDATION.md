@@ -1,34 +1,28 @@
-# Secure server-pairing foundation
+# Secure server pairing
 
 ## Status
 
-The first backend foundation for Phase 5 is implemented in Manager 2, but it is not exposed in the panel and does not yet connect two servers. It provides:
+Manager 2 can create a signed one-time invitation, validate a copied code, establish an invitation-bound Noise session over the existing panel WebSocket endpoint, verify both Manager signing identities, and store the verified public peer identity on both installations.
 
-- A stable per-installation Manager UUID and Ed25519 signing identity.
-- Owner-only local storage under the Manager 2 private state directory.
-- A signed, short-lived WWM2 invitation code bound to the inviter's panel endpoint and the remote endpoint role.
-- An invitation-specific 32-byte PSK derived with HKDF-SHA256.
-- A local SQLite registry that stores the token hash and derived PSK, never the invitation token in plaintext.
-- Atomic one-time invitation consumption, including concurrent-use protection.
+The workflow is available in the panel under **Server Pairing**:
 
-This foundation does not start a listener, open a firewall port, connect to another panel, import or deploy a tunnel, control Core, or change systemd/network configuration.
+1. On the first server, enter the address that the other Manager can reach for this panel and choose the role assigned to the other server.
+2. Create the invitation and transfer the code privately. The code is a temporary bearer secret and expires after five minutes.
+3. On the second server, paste the code and select **Check invitation**.
+4. Obtain the inviter fingerprint through a separate trusted channel. Compare it with the fingerprint shown in the preview and enter the independently confirmed value.
+5. Select **Verify fingerprint and connect**. The second Manager opens a WebSocket to the inviter's existing panel port and random path, proves possession of the invitation PSK, and exchanges signed public identity messages.
+6. Both installations save only the peer's public signing identity, fingerprint and complementary endpoint roles. No private signing key leaves its owner.
 
-## Intended beginner flow
+## Security and network boundary
 
-1. On the first panel, the administrator chooses the reachable IP address or hostname for that panel and the role the other server should receive.
-2. Manager 2 creates a short-lived signed invitation code. The panel's existing operator-selected HTTP port and random private path are used; a new fixed network port is not introduced.
-3. The administrator transfers the entire code privately to the second server.
-4. The second panel verifies the signature, endpoint, role and expiry before it attempts any network connection. It shows the inviter fingerprint. The signature detects changes to the code, but the public key is carried inside the code itself; compare the fingerprint with the inviter through a separate trusted channel when identity confirmation is required. Transfer the code itself through a trusted private channel.
-5. The panels exchange only public identity material and a proof of local private-key possession over an invitation-bound encrypted channel.
-6. Each side stores only its local private key. The remote peer is associated with its verified public identity.
-7. Pairing alone does not grant arbitrary command execution or automatically deploy/start a tunnel. Any later deployment permission and endpoint operation remain separately scoped and explicit.
-
-## Planned transport boundary
-
-The next implementation increment will use a WebSocket route below the existing random panel path and the existing user-selected panel TCP port. It will not add another listener port. Because the owner requires direct HTTP by IP, the WebSocket URL will use the ws scheme; after the handshake begins, pairing payloads must be protected by the invitation-derived Noise PSK. HTTP itself remains unencrypted, so panel access must still be restricted to trusted administrator source IPs or a VPN.
-
-The transport may process only one exact pairing-bootstrap operation after Noise authentication. Unknown invitations, wrong PSKs, expired/consumed codes, duplicate fields, oversized frames, replayed exchanges and mismatched identities must fail closed. No firewall rules are created or changed automatically.
+- The WebSocket route is only available below the installer's existing random private panel path and on the already selected panel TCP port. It does not add another listener or fixed port.
+- The panel remains direct HTTP by IP. WebSocket therefore uses the ws scheme; HTTP does not encrypt browser credentials or cookies. Restrict panel access to trusted administrator source IPs or a private VPN.
+- The pairing payloads themselves are protected by Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s with an invitation-specific PSK derived by HKDF-SHA256. The inviter and joiner additionally sign their identity statements with their local Ed25519 keys.
+- The public key is inside the invitation. The signature detects code modification but does not independently prove who sent the code. Compare the fingerprint with the inviter through a separate trusted channel before connecting.
+- Invitations expire after five minutes and are consumed atomically after a valid signed pairing request. Wrong PSKs, expired or consumed codes, wrong roles, altered signatures and oversized frames are rejected.
+- The WebSocket accepts only the pairing preface, Noise handshake and one encrypted identity request. It has no Core, shell, arbitrary filesystem, firewall, or service-control operations.
+- Pairing does not deploy a tunnel, import a partner Core package, start or stop WaterWall, or change firewall/network settings. Use **New Tunnel** and the existing partner-package flow separately.
 
 ## Evidence boundary
 
-The current code is a local backend foundation with unit tests. It has not yet been connected through a WebSocket between two independent Manager 2 installations. It is not evidence of remote reachability or completed two-server onboarding. Do not describe the pair as connected until the later transport exchange and peer-profile persistence are implemented and tested.
+CI covers the cryptographic invitation foundation, invitation-bound Noise handshake, successful peer persistence with isolated state directories, wrong-PSK and tampered-request rejection, HTTP invitation creation and preview, and the exact private WebSocket path/subprotocol. These are isolated process and test-client checks on one CI runner. They are not yet evidence of reachability and pairing between two independent Internet hosts, nor a production security review.
