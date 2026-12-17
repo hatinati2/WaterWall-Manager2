@@ -72,14 +72,12 @@ DESTINATION_SERVICE_ADDRESS:DESTINATION_SERVICE_PORT
 
 | ورودی | نمونه | توضیح |
 | --- | --- | --- |
-| ورودی | نمونه | توضیح |
-| --- | --- | --- |
 | Client listener bind address | `0.0.0.0` | آدرسی که Listener ورودی روی A به آن bind می‌شود؛ می‌تواند IP یک interface هم باشد |
 | Client listener port | `15432` | پورت ورودی کاربران روی A؛ می‌تواند با پورت سرویس نهایی برابر باشد |
 | Server address | `SERVER_B_PUBLIC_IP` | IP عمومی یا hostname سرور B |
 | Server listener bind address | `0.0.0.0` | آدرسی که WaterWall روی B به آن bind می‌شود؛ قابل انتخاب است |
 | WaterWall transport port | `30000` | پورت ارتباط رمزگذاری‌شده بین دو Core؛ مستقل از پورت پروکسی |
-| Destination address | `127.0.0.1` | آدرس واقعی و قابل‌دسترسی سرویس نهایی از دید B |
+| Destination address | `SERVICE_ADDRESS_REACHABLE_FROM_B` | آدرس واقعی و قابل‌دسترسی سرویس نهایی از دید B |
 | Destination port | `15432` | پورت سرویس نهایی روی B |
 
 `SERVER_B_PUBLIC_IP` یک placeholder مستنداتی است. مقدار واقعی سرور خود را وارد کنید. برای Destination address نیز آدرس واقعی و قابل‌دسترسی سرویس روی B را وارد کنید؛ `0.0.0.0` و `::` فقط برای Bind کردن Listener هستند و نباید مقصد Connector باشند.
@@ -260,7 +258,7 @@ nc -vz SERVER_B_PUBLIC_IP WATERWALL_TRANSPORT_PORT
 
 | نشانه | بررسی |
 | --- | --- |
-| سرور B روی 9443 گوش نمی‌دهد | config سمت Server، لاگ Core و پورت bindشده را بررسی کنید. |
+| Listener سرور B فعال نیست | آدرس Bind، پورت transport انتخاب‌شده، config سمت Server و لاگ Core را بررسی کنید. |
 | اتصال TCP از A به B برقرار نمی‌شود | IP و پورت، Firewall سیستم‌عامل و Firewall ارائه‌دهنده را بررسی کنید. |
 | Core با خطای Node متوقف می‌شود | مطمئن شوید build مورد استفاده شامل \`TcpListener\`، \`TcpConnector\` و دو Node رمزنگاری است. |
 | اتصال برقرار می‌شود اما داده رمزگشایی نمی‌شود | password، salt، algorithm و KDF را در دو طرف مقایسه کنید؛ مقادیر نباید متفاوت باشند. |
