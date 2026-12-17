@@ -476,6 +476,8 @@ def connect_pairing_invitation(
         with connect(
             websocket_url,
             subprotocols=[NOISE_SUBPROTOCOL],
+            proxy=None,
+            compression=None,
             open_timeout=PAIRING_TIMEOUT_SECONDS,
             close_timeout=2,
             max_size=MAX_NOISE_MESSAGE_BYTES,
