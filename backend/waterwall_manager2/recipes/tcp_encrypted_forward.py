@@ -75,7 +75,10 @@ def _normalise_host(
         parsed_ip = None
 
     if parsed_ip is not None:
-        if parsed_ip.is_unspecified:
+        is_unspecified = parsed_ip.is_unspecified
+        if parsed_ip.version == 6 and parsed_ip.ipv4_mapped is not None:
+            is_unspecified = is_unspecified or parsed_ip.ipv4_mapped.is_unspecified
+        if is_unspecified:
             errors.append(
                 _issue(
                     field,
