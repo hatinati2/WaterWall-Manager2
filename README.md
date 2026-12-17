@@ -39,7 +39,7 @@ The official Core and documentation define what WaterWall can do. Manager 2 must
 
 ## Current implementation status
 
-The active development branch now contains a first working vertical slice:
+The first encrypted TCP forwarding vertical slice is merged into `main` (squash merge of [PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1)):
 
 - A fixed, allowlisted encrypted TCP forwarding Recipe that generates a matched Client and Server configuration pair.
 - Input, fixed-topology, and pair checks, plus recursive secret redaction.
@@ -49,7 +49,8 @@ The active development branch now contains a first working vertical slice:
 - An Ubuntu 24.04+ installer that installs the English-only panel and official WaterWall Core together. It pins Core v1.6.4, supports Linux x64 and ARM64, verifies the official SHA-256 digest and executable version, then creates the restricted panel service.
 - An authenticated Core status card/API and local lifecycle controls. The panel applies only the selected local endpoint, starts its managed Core service, and supports Start/Stop/Restart.
 - A strict partner-package workflow: download the matching other-side package from the first panel, transfer it privately, and import it in Manager 2 on the second server. Imported topology and values are revalidated against the allowlisted Recipe.
-- A real isolated CI roundtrip with two independent official v1.6.4 Core processes: a binary payload crosses the encrypted TCP chain and is echoed byte-for-byte; Start/Restart/Stop controls are exercised.
+- Isolated CI coverage with two independent official v1.6.4 Core processes, an encrypted TCP byte-exact payload roundtrip, and Start/Restart/Stop controls.
+- A second CI integration test now starts two independent Manager 2 HTTP panel processes with separate private paths, administrator credentials, session secrets and runtime directories. Panel A uses its installed Core systemd service and root-owned restricted broker; Panel B imports the actual partner package and manages a second official Core process with a fixed-action test controller. The test verifies cross-panel session rejection, encrypted application traffic, restart/stop and sanitized diagnostic exports.
 - Persian installation and operating guides under `docs/fa/`, linked above from this README.
 
 **Required panel URL:**
@@ -60,14 +61,14 @@ http://SERVER_IP:PORT/PRIVATE_PATH/
 
 No domain or DNS record is required. The installer prints the actual address and administrator username at the end of installation. Keep the generated path private.
 
-CI results are attached to [Draft PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1) and the [GitHub Actions workflow](https://github.com/hatinati2/WaterWall-Manager2/actions/workflows/unit-tests.yml).
+The first feature is merged in [PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1). Additional two-panel CI coverage is under [PR #2](https://github.com/hatinati2/WaterWall-Manager2/pull/2). See the [GitHub Actions workflow](https://github.com/hatinati2/WaterWall-Manager2/actions/workflows/unit-tests.yml).
 
 See [Local Development and Panel Deployment](docs/DEVELOPMENT.md) for running the development preview and installing the current panel branch.
 
 ### Important limitations
 
-This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules, change host networking, or deploy the second endpoint. The official Core binary is installed beside the panel in the same installer run. From the panel, a user can apply and start the chosen local side, download the partner package, and import it in Manager 2 on the other server. The second server is still reached by a user-mediated package transfer; there is no SSH Agent or automatic remote deployment yet.
+This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules or change host networking. The second server is still reached by a user-mediated package transfer; there is no SSH Agent or automatic remote deployment yet.
 
-CI verifies the generated recipe against two independent official v1.6.4 Core processes on one disposable runner, including byte-exact TCP application traffic and Start/Restart/Stop. This is strong local runtime evidence, but it is not a two-VPS or production-network test. Firewall access, provider network policy, WAN routing, real remote-host operation, performance and long-duration health still require separate acceptance.
+The two-panel CI test runs on one disposable Ubuntu runner over loopback. Panel A is installed normally and uses the real systemd service/broker. Panel B is a separate HTTP process with independent authentication and runtime state; its Core lifecycle uses a fixed-action test controller, not a second installed systemd service. Both endpoints run independent official v1.6.4 Core processes and carry byte-exact application data through the encrypted TCP chain. This is stronger than a single-panel/manual-peer test, but it is not two VPSs, a public-WAN/provider-firewall test, or production qualification. Remote reachability, firewall/provider policy, long-duration health and performance remain unverified.
 
 Diagnostics are in-memory and cleared when the API restarts. Support reports are copied or downloaded by the user; no automatic remote support upload exists. Installer upgrade/uninstall automation, persistent logs, Agents and live deployment remain future work.
