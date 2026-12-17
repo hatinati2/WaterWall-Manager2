@@ -534,9 +534,9 @@ The following two files were read back successfully from GitHub:
 - README.md
 - docs/PRODUCT-VISION-AND-HANDOFF.md
 
-At the time of this document, the code repository is still a documentation foundation. There is no confirmed Manager 2 backend implementation, frontend implementation, Recipe Engine, API, test suite, or deployable application committed yet.
+This paragraph records the initial repository snapshot before implementation work began. It is historical and is superseded by the latest verified implementation snapshot at the top of this document: the Manager 2 backend, frontend, Recipe Engine, API, tests, installer and documentation are now committed to `main`.
 
-Do not claim otherwise.
+Do not use the historical statement above as the current repository status.
 
 A GitHub repository metadata response still reported size 0 even after the two file commits, but the branch ref and recursive Git tree returned both actual files and their blob SHAs. Treat the confirmed branch ref and tree as evidence of the files existing. If investigating repository status later, re-read the branch and tree.
 
@@ -827,21 +827,19 @@ The owner expects direct progress on the repository when connected. Be clear abo
 
 A future assistant receiving this file should do the following:
 
-1. Read this entire document.
-2. Confirm understanding of the core requirement: Manager 2 must be much easier than Manager 1; hide WaterWall internals from normal users.
-3. Check GitHub access and the latest main branch head. The last known Manager 2 HEAD in this document is 814752769f9cbce81b3d74906998de3d9ab04e63; this is historical and must be rechecked.
-4. Read README.md and docs/PRODUCT-VISION-AND-HANDOFF.md.
-5. Read Manager 1 docs/MASTER-PROJECT-HANDOFF.md and relevant source files, especially topology_builder.py, modular_builder.py, config_compiler.py and their tests.
-6. Check the current official WaterWall Core and WaterWall-Docs revisions relevant to the selected recipe.
-7. Do not start by copying Manager 1's 96-node catalog, Advanced Graph Editor, Agent deployment stack or all existing builders.
-8. Design the first one-screen goal selection and the shortest possible user flow.
-9. Select one proven high-value TCP service forwarding recipe after source audit.
-10. Implement a small vertical slice: user goal → few simple fields → matched Client/Server configurations → clear validation result.
-11. Add backend tests and frontend smoke tests with the implementation.
-12. Commit and read back changes from GitHub.
-13. Do not deploy to any real server without a separate explicit authorization.
+1. Read the latest verified implementation snapshot at the top of this document first; it supersedes older historical notes below.
+2. Recheck the repository's current `main` HEAD, open PRs, and latest CI runs before changing code.
+3. Preserve the non-negotiable product requirements: English-only LTR product surfaces; direct-IP HTTP at `http://SERVER_IP:PORT/PRIVATE_PATH/`; no mandatory HTTPS/domain/DNS/reverse proxy; no automatic firewall or network changes.
+4. Keep Manager 2 beginner-first. Do not expose WaterWall Nodes, raw graphs, JSON, or arbitrary Node combinations in the normal user flow.
+5. Inspect current Manager 2 source and the relevant Manager 1 implementation/tests before implementing a new Recipe or deployment capability.
+6. Verify all protocol-specific assumptions against the exact official WaterWall Core release and official documentation. Never infer Core capabilities or privileges from a different build.
+7. Keep Core privilege requirements recipe-specific. Do not run every Core process as root; grant only the narrow capabilities actually required by an audited Recipe.
+8. Maintain the evidence boundary between configuration generation, validation, exact binary acceptance, systemd startup, handshake, real application traffic, health, rollback and production qualification.
+9. The next major acceptance milestone is a disposable two-host test across independent machines and a controlled network. The current two-panel CI test is loopback-only and Panel B uses a test-only process controller; it is not a two-VPS test.
+10. Do not install software, deploy a tunnel, stop services or change firewall/network settings on a real VPS without separate authorization naming the exact host and operation.
+11. Make small commits, run the complete CI workflow, inspect diffs, and read back changed files and branch heads from GitHub before claiming completion.
 
-The owner should not have to explain again that Manager 1 is too complicated. That is already established product context.
+The owner should not have to explain again that Manager 1 is too complicated, that the panel must be HTTP, or that product UI must be English-only. These decisions are already established.
 
 ---
 
