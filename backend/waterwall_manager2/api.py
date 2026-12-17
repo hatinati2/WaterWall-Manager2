@@ -363,7 +363,10 @@ async def list_pairing_peers_endpoint() -> dict[str, Any]:
             ]
         }
     except PairingFoundationError:
-        return {"peers": []}
+        return JSONResponse(
+            {"detail": "The paired server identity registry is unavailable."},
+            status_code=503,
+        )
 
 
 @app.websocket("/{full_path:path}")

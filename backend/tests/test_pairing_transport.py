@@ -243,5 +243,94 @@ class PairingWebSocketApiTests(unittest.TestCase):
         self.assertEqual(len(get_pairing_peers(self.state)), 1)
 
 
+
+
+class PairingHttpApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.state = Path(self.temp.name) / "state"
+        self.state.mkdir(mode=0o700)
+        self.state.chmod(0o700)
+        self.env = patch.dict(
+            os.environ,
+            {
+                "WATERWALL_MANAGER2_DEV_MODE": "1",
+                "WATERWALL_MANAGER2_BASE_PATH": BASE_PATH,
+                "WATERWALL_MANAGER2_STATE_DIR": str(self.state),
+                "WATERWALL_MANAGER2_PORT": "19443",
+            },
+        )
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.addCleanup(self.temp.cleanup)
+        self.client = TestClient(
+            app,
+            base_url="http://127.0.0.1:19443",
+            client=("127.0.0.1", 43123),
+        )
+
+    def create_invite(self) -> dict:
+        response = self.client.post(
+            BASE_PATH + "/api/pairing/invitations",
+            json={"advertised_host": "127.0.0.1", "remote_role": "server"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["ok"])
+        return response.json()
+
+    def test_create_invitation_uses_selected_panel_port_and_public_metadata(self) -> None:
+        payload = self.create_invite()
+        self.assertTrue(payload["code"].startswith("WWM2."))
+        self.assertEqual(payload["endpoint"]["host"], "127.0.0.1")
+        self.assertEqual(payload["endpoint"]["port"], 19443)
+        self.assertEqual(payload["remote_role"], "server")
+        self.assertTrue(payload["fingerprint"].startswith("sha256:"))
+        self.assertNotIn("private_key", payload)
+        self.assertNotIn("psk", payload)
+
+    def test_preview_validates_signature_and_does_not_return_code_or_secret(self) -> None:
+        invite = self.create_invite()
+        response = self.client.post(
+            BASE_PATH + "/api/pairing/preview",
+            json={"code": invite["code"]},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["fingerprint"], invite["fingerprint"])
+        self.assertEqual(payload["manager_id"], invite["manager_id"])
+        self.assertNotIn("code", payload)
+        self.assertNotIn("token", response.text)
+        self.assertNotIn("psk", response.text)
+
+    def test_bad_address_and_role_are_rejected(self) -> None:
+        bad_host = self.client.post(
+            BASE_PATH + "/api/pairing/invitations",
+            json={"advertised_host": "0.0.0.0", "remote_role": "server"},
+        )
+        self.assertEqual(bad_host.status_code, 400)
+        bad_role = self.client.post(
+            BASE_PATH + "/api/pairing/invitations",
+            json={"advertised_host": "127.0.0.1", "remote_role": "root"},
+        )
+        self.assertEqual(bad_role.status_code, 400)
+
+    def test_wrong_fingerprint_confirmation_does_not_start_network_exchange(self) -> None:
+        invite = self.create_invite()
+        response = self.client.post(
+            BASE_PATH + "/api/pairing/connect",
+            json={
+                "code": invite["code"],
+                "expected_fingerprint": "sha256:" + "0" * 64,
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn("peer", response.json())
+
+    def test_pairing_peer_list_exposes_only_public_identities(self) -> None:
+        response = self.client.get(BASE_PATH + "/api/pairing/peers")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"peers": []})
+
+
 if __name__ == "__main__":
     unittest.main()

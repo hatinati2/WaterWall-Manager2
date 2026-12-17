@@ -28,9 +28,6 @@ from noise.exceptions import (
     NoiseHandshakeError,
     NoiseInvalidMessage,
     NoiseMaxNonceError,
-    NoisePSKError,
-    NoiseValidationError,
-    NoiseValueError,
 )
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
@@ -365,7 +362,7 @@ async def serve_pairing_session(
         raise PairingTransportError("The Noise handshake message is invalid.")
     try:
         handshake_payload = noise.read_message(first_message)
-    except (NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, NoiseValueError, ValueError):
+    except (NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, ValueError):
         raise PairingTransportError("The invitation proof was rejected.") from None
     if bytes(handshake_payload):
         raise PairingTransportError("The Noise handshake payload is not supported.")
@@ -382,7 +379,7 @@ async def serve_pairing_session(
         raise PairingTransportError("The encrypted pairing request is invalid.")
     try:
         request_raw = noise.decrypt(encrypted_request)
-    except (NoiseInvalidMessage, NoiseMaxNonceError, NoiseHandshakeError, NoisePSKError, ValueError):
+    except (NoiseInvalidMessage, NoiseMaxNonceError, NoiseHandshakeError, ValueError):
         raise PairingTransportError("The encrypted pairing request could not be authenticated.") from None
     if not request_raw or len(request_raw) > MAX_NOISE_PAYLOAD_BYTES:
         raise PairingTransportError("The pairing request exceeds its size limit.")
@@ -495,7 +492,7 @@ def connect_pairing_invitation(
                 raise PairingTransportError("The remote Manager returned an invalid Noise handshake.")
             try:
                 payload = noise.read_message(second_message)
-            except (NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, NoiseValueError, ValueError):
+            except (NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, ValueError):
                 raise PairingTransportError("The remote Manager rejected the invitation proof.") from None
             if bytes(payload) or not noise.handshake_finished:
                 raise PairingTransportError("The Noise handshake did not finish.")
@@ -507,14 +504,14 @@ def connect_pairing_invitation(
                 raise PairingTransportError("The remote Manager returned an invalid pairing response.")
             try:
                 response_raw = noise.decrypt(encrypted_response)
-            except (NoiseInvalidMessage, NoiseMaxNonceError, NoiseHandshakeError, NoisePSKError, ValueError):
+            except (NoiseInvalidMessage, NoiseMaxNonceError, NoiseHandshakeError, ValueError):
                 raise PairingTransportError("The remote Manager response could not be authenticated.") from None
             if not response_raw or len(response_raw) > MAX_NOISE_PAYLOAD_BYTES:
                 raise PairingTransportError("The remote Manager response exceeds its size limit.")
             response_document = _decode_json(bytes(response_raw))
     except PairingTransportError:
         raise
-    except (OSError, TimeoutError, WebSocketException, NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, NoisePSKError, NoiseValueError, NoiseValidationError, ValueError):
+    except (OSError, TimeoutError, WebSocketException, NoiseHandshakeError, NoiseInvalidMessage, NoiseMaxNonceError, ValueError):
         raise PairingTransportError(
             "The remote Manager could not complete the secure pairing exchange. Check the endpoint and try a new invitation."
         ) from None
