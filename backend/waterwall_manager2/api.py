@@ -29,6 +29,7 @@ from waterwall_manager2.pairing import (
     PairingFoundationError,
     create_pairing_invitation,
     decode_pairing_invitation_code,
+    forget_pairing_peer,
     get_pairing_peers,
 )
 from waterwall_manager2.pairing_transport import (
@@ -367,6 +368,25 @@ async def list_pairing_peers_endpoint() -> dict[str, Any]:
             {"detail": "The paired server identity registry is unavailable."},
             status_code=503,
         )
+
+
+@app.delete("/api/pairing/peers/{manager_id}")
+async def forget_pairing_peer_endpoint(manager_id: str) -> JSONResponse:
+    """Forget a paired public identity from this Manager installation only."""
+    try:
+        removed = await run_in_threadpool(
+            forget_pairing_peer,
+            _pairing_state_directory(),
+            manager_id,
+        )
+        if not removed:
+            return JSONResponse(
+                {"ok": False, "detail": "The paired server identity was not found on this installation."},
+                status_code=404,
+            )
+        return JSONResponse({"ok": True})
+    except PairingFoundationError as exc:
+        return JSONResponse({"ok": False, "detail": str(exc)}, status_code=400)
 
 
 @app.websocket("/{full_path:path}")

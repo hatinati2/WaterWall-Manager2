@@ -1035,3 +1035,16 @@ PR in progress: feat/secure-pairing-noise-websocket.
 - Pairing is identity-only; the existing manual Recipe Apply/partner-package workflow is still used for Core tunnel configuration and traffic testing.
 - The guide states the current no-unpair UI limitation and instructs operators to restore/destroy disposable hosts after acceptance.
 - CI now proves two separate panel processes on loopback; a run on two independent disposable hosts/public network remains a distinct, not-yet-completed acceptance tier.
+
+
+---
+
+## Local paired-peer lifecycle — 2026-12-18
+
+PR in progress: feat/forget-paired-server.
+
+- Adds a scoped Forget action to remove a single verified public peer identity from this Manager installation only.
+- The API accepts a canonical Manager UUID and deletes one row from the local pairing peer registry using a bounded SQLite transaction. It does not accept a filesystem path, remote command or arbitrary identifier format.
+- The panel requires explicit confirmation and explains that the peer record on the other Manager remains until separately forgotten there.
+- Forget does not stop Core, remove tunnel files, revoke remote credentials or change firewall/network/systemd state.
+- Tests verify local-only removal, preservation of the other Manager's record, idempotent not-found behavior and invalid identifier rejection.

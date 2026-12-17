@@ -15,6 +15,7 @@ from waterwall_manager2.pairing import (
     PairingFoundationError,
     create_pairing_invitation,
     decode_pairing_invitation_code,
+    forget_pairing_peer,
     _canonical_json,
     get_pairing_peers,
     load_pending_pairing_credentials,
@@ -333,6 +334,55 @@ class PairingHttpApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 409)
         self.assertNotIn("peer", response.json())
+
+    def test_forget_endpoint_removes_only_the_local_peer_record(self) -> None:
+        invitation = create_pairing_invitation(
+            self.state,
+            advertised_host="127.0.0.1",
+            panel_port=19443,
+            panel_base_path=BASE_PATH,
+            remote_role="client",
+        )
+        decoded = decode_pairing_invitation_code(invitation.code)
+        remote_state = Path(self.temp.name) / "remote-state"
+        remote_state.mkdir(mode=0o700)
+        remote_state.chmod(0o700)
+        remote_identity = get_pairing_identity(remote_state)
+        local_identity = get_pairing_identity(self.state)
+        register_pairing_peer(
+            self.state,
+            manager_id=remote_identity.manager_id,
+            public_key=remote_identity.public_key,
+            fingerprint=remote_identity.fingerprint,
+            local_role="server",
+            peer_role="client",
+            invitation_id=invitation.invitation_id,
+        )
+        register_pairing_peer(
+            remote_state,
+            manager_id=local_identity.manager_id,
+            public_key=local_identity.public_key,
+            fingerprint=local_identity.fingerprint,
+            local_role="client",
+            peer_role="server",
+            invitation_id=invitation.invitation_id,
+        )
+
+        response = self.client.delete(
+            BASE_PATH + f"/api/pairing/peers/{remote_identity.manager_id}"
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(self.client.get(BASE_PATH + "/api/pairing/peers").json(), {"peers": []})
+        self.assertEqual(len(get_pairing_peers(remote_state)), 1)
+        repeated = self.client.delete(
+            BASE_PATH + f"/api/pairing/peers/{remote_identity.manager_id}"
+        )
+        self.assertEqual(repeated.status_code, 404)
+
+    def test_forget_rejects_noncanonical_manager_identity(self) -> None:
+        with self.assertRaises(PairingFoundationError):
+            forget_pairing_peer(self.state, "../outside")
 
     def test_pairing_peer_list_exposes_only_public_identities(self) -> None:
         response = self.client.get(BASE_PATH + "/api/pairing/peers")

@@ -811,6 +811,21 @@ class PairingRegistry:
             expires_at=int(row["expires_at"]),
         )
 
+    def forget_peer(self, manager_id: str) -> bool:
+        """Remove one peer from this local registry without changing the remote Manager."""
+        canonical_id = _canonical_manager_id(manager_id)
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                result = connection.execute(
+                    "DELETE FROM pairing_peers WHERE manager_id = ?",
+                    (canonical_id,),
+                )
+                connection.commit()
+                return result.rowcount == 1
+        except sqlite3.Error:
+            raise PairingFoundationError("The paired Manager registry could not be updated.") from None
+
     def list_peers(self) -> list[PairingPeer]:
         try:
             with self._connect() as connection:
@@ -892,6 +907,15 @@ def register_pairing_peer(
         paired_at=paired_at,
         invitation_id=_encode_urlsafe(raw_invitation_id),
     )
+
+
+def forget_pairing_peer(
+    state_directory: str | os.PathLike[str],
+    manager_id: str,
+) -> bool:
+    """Forget one remote identity from this installation only."""
+    canonical_id = _canonical_manager_id(manager_id)
+    return PairingRegistry(state_directory).forget_peer(canonical_id)
 
 
 def create_pairing_invitation(
