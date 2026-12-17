@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 const PANEL_BASE_PATH = window.location.pathname.replace(/\/+$/, "");
 const API_BASE = `${PANEL_BASE_PATH}/api`;
@@ -14,9 +14,22 @@ type ConfigArtifact = {
   config: Record<string, unknown>;
 };
 
+type PeerPackage = {
+  schema_version: number;
+  recipe: { id: string; version: string };
+  target_role: "client" | "server";
+  configs: {
+    client: Record<string, unknown>;
+    server: Record<string, unknown>;
+  };
+};
+
 type BuildResult = {
   ok: boolean;
   request_id?: string;
+  local_role?: "client" | "server";
+  peer_package?: PeerPackage;
+  core?: CoreStatus;
   recipe?: { id: string; version: string; title: string };
   configs?: {
     client: ConfigArtifact;
@@ -63,7 +76,13 @@ type CoreStatus = {
   release?: string;
   architecture?: string;
   checksum_verified?: boolean;
+  configured: boolean;
   runtime_state: string;
+  service_state?: string;
+  service_enabled?: boolean;
+  role?: "client" | "server" | null;
+  recipe_id?: string | null;
+  peer_config_available?: boolean;
 };
 
 type AuthStatus = {
@@ -97,6 +116,7 @@ function formatDate(value: string) {
 function App() {
   const [tab, setTab] = useState<Tab>("wizard");
   const [localPort, setLocalPort] = useState("1080");
+  const [localRole, setLocalRole] = useState<"client" | "server">("client");
   const [serverAddress, setServerAddress] = useState("");
   const [serverPort, setServerPort] = useState("9443");
   const [destinationAddress, setDestinationAddress] = useState("127.0.0.1");
@@ -111,6 +131,9 @@ function App() {
   const [coreStatus, setCoreStatus] = useState<CoreStatus | null>(null);
   const [coreStatusError, setCoreStatusError] = useState("");
   const [coreStatusLoading, setCoreStatusLoading] = useState(false);
+  const [coreBusy, setCoreBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+  const [coreActionError, setCoreActionError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -134,6 +157,26 @@ function App() {
     return () => { active = false; };
   }, []);
 
+  const refreshCoreStatus = useCallback(async () => {
+    setCoreStatusLoading(true);
+    setCoreStatusError("");
+    try {
+      const response = await fetch(`${API_BASE}/core/status`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Core status is unavailable.");
+      const status = (await response.json()) as CoreStatus;
+      setCoreStatus(status);
+      return status;
+    } catch {
+      setCoreStatusError("Could not read the local Core installation status.");
+      return null;
+    } finally {
+      setCoreStatusLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!authStatus?.authenticated) {
       setCoreStatus(null);
@@ -141,24 +184,8 @@ function App() {
       setCoreStatusLoading(false);
       return;
     }
-    let active = true;
-    setCoreStatusLoading(true);
-    fetch(`${API_BASE}/core/status`, { credentials: "same-origin", cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Core status is unavailable.");
-        return (await response.json()) as CoreStatus;
-      })
-      .then((status) => {
-        if (active) setCoreStatus(status);
-      })
-      .catch(() => {
-        if (active) setCoreStatusError("Could not read the local Core installation status.");
-      })
-      .finally(() => {
-        if (active) setCoreStatusLoading(false);
-      });
-    return () => { active = false; };
-  }, [authStatus?.authenticated]);
+    void refreshCoreStatus();
+  }, [authStatus?.authenticated, refreshCoreStatus]);
 
   const login = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -210,8 +237,10 @@ function App() {
     setBuilding(true);
     setResult(null);
     setConnectionError("");
+    setCoreActionError("");
 
     const payload = {
+      local_role: localRole,
       local_port: Number(localPort),
       server_address: serverAddress.trim(),
       server_port: Number(serverPort),
@@ -220,22 +249,22 @@ function App() {
     };
 
     try {
-      const response = await fetch(
-        `${API_BASE}/recipes/tcp.encrypted-forward/build`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
-          },
-          body: JSON.stringify(payload),
-          cache: "no-store",
+      const response = await fetch(`${API_BASE}/core/apply`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         },
-      );
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      });
       const data = (await response.json()) as BuildResult;
       setResult(data);
+      if (data.core) setCoreStatus(data.core);
+      else if (!data.ok) await refreshCoreStatus();
       if (!response.ok && !data.errors?.length) {
-        setConnectionError("The build request failed. Check Logs & Diagnostics.");
+        setConnectionError("The Core setup request failed. Check Logs & Diagnostics.");
       }
     } catch {
       setConnectionError(
@@ -243,6 +272,88 @@ function App() {
       );
     } finally {
       setBuilding(false);
+    }
+  };
+
+  const runCoreAction = async (action: "start" | "stop" | "restart") => {
+    setCoreBusy(true);
+    setCoreActionError("");
+    try {
+      const response = await fetch(`${API_BASE}/core/action`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+        body: JSON.stringify({ action }),
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setCoreActionError(payload.errors?.[0]?.message ?? "The Core service action failed.");
+        await refreshCoreStatus();
+        return;
+      }
+      setCoreStatus(payload.core as CoreStatus);
+    } catch {
+      setCoreActionError("Could not reach the local Core service controller.");
+    } finally {
+      setCoreBusy(false);
+    }
+  };
+
+  const downloadPeerPackage = async () => {
+    setCoreActionError("");
+    try {
+      const response = await fetch(`${API_BASE}/core/peer-package`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("No partner package is available.");
+      const packageData = (await response.json()) as PeerPackage;
+      downloadJson("waterwall-manager2-partner-package.json", packageData);
+    } catch {
+      setCoreActionError("Could not download the partner configuration package.");
+    }
+  };
+
+  const importPeerPackage = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setImportBusy(true);
+    setResult(null);
+    setConnectionError("");
+    setCoreActionError("");
+    try {
+      const parsed = JSON.parse(await file.text()) as PeerPackage;
+      const response = await fetch(`${API_BASE}/core/import`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+        body: JSON.stringify({ package: parsed }),
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setConnectionError(payload.errors?.[0]?.message ?? "The partner package could not be imported.");
+        return;
+      }
+      setResult({
+        ok: true,
+        request_id: payload.request_id,
+        local_role: payload.local_role,
+        peer_package: payload.peer_package as PeerPackage,
+      });
+      setCoreStatus(payload.core as CoreStatus);
+    } catch {
+      setConnectionError("The selected file is not a valid Manager 2 partner package.");
+    } finally {
+      setImportBusy(false);
     }
   };
 
@@ -331,27 +442,59 @@ function App() {
             {coreStatusError
               ? coreStatusError
               : coreStatusLoading
-                ? "Checking the locally installed Core release..."
-                : coreStatus?.installed
-                  ? "The official Core binary was installed and checksum-verified with Manager 2. Tunnel activation from this preview is not available yet."
-                  : "The official Core installation was not detected. Re-run the Manager 2 installer to provision it."}
+                ? "Checking the local Core service..."
+                : !coreStatus?.installed
+                  ? "The official Core installation was not detected. Re-run the Manager 2 installer."
+                  : !coreStatus.configured
+                    ? "The official Core binary is installed and verified. Choose this server's role and apply a tunnel configuration below."
+                    : coreStatus.runtime_state === "active"
+                      ? `Core is running on this server as the ${coreStatus.role === "client" ? "Client" : "Server"} endpoint.`
+                      : coreStatus.runtime_state === "stopped"
+                        ? "A local configuration is saved. Core is stopped; start it when you are ready."
+                        : coreStatus.runtime_state === "failed"
+                          ? "Core failed to start. Open Logs & Diagnostics and check the service state."
+                          : "A local configuration is saved, but the Core service state is unavailable."}
           </p>
         </div>
         <div className="core-status-meta">
-          <span className={coreStatus?.installed ? "core-status-pill installed" : "core-status-pill"}>
+          <span className={coreStatus?.runtime_state === "active" ? "core-status-pill installed" : "core-status-pill"}>
             {coreStatusError
               ? "Status unavailable"
               : coreStatusLoading
                 ? "Checking..."
-                : coreStatus?.installed
-                  ? `Installed · ${coreStatus.release ?? coreStatus.version}`
-                  : "Not detected"}
+                : !coreStatus?.installed
+                  ? "Not detected"
+                  : coreStatus.configured
+                    ? coreStatus.runtime_state.replaceAll("_", " ")
+                    : `Installed · ${coreStatus.release ?? coreStatus.version}`}
           </span>
           {coreStatus?.installed && (
             <small>{coreStatus.architecture} · SHA-256 verified</small>
           )}
+          {coreStatus?.configured && (
+            <small>Local role: {coreStatus.role === "client" ? "Client" : "Server"}</small>
+          )}
         </div>
+        {coreStatus?.configured && (
+          <div className="core-control-actions">
+            <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state === "active"} onClick={() => void runCoreAction("start")}>
+              Start
+            </button>
+            <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state !== "active"} onClick={() => void runCoreAction("stop")}>
+              Stop
+            </button>
+            <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state === "unavailable"} onClick={() => void runCoreAction("restart")}>
+              Restart
+            </button>
+            {coreStatus.peer_config_available && (
+              <button type="button" className="secondary-button" disabled={coreBusy} onClick={() => void downloadPeerPackage()}>
+                Download partner package
+              </button>
+            )}
+          </div>
+        )}
       </section>
+      {coreActionError && <div className="alert error-alert" role="alert">{coreActionError}</div>}
 
       <nav className="tabs" aria-label="Main navigation">
         <button
@@ -401,6 +544,14 @@ function App() {
           </div>
 
           <form onSubmit={buildTunnel} className="wizard-form">
+            <div className="field role-field">
+              <span>Which role does this server have?</span>
+              <select value={localRole} onChange={(event) => setLocalRole(event.target.value as "client" | "server")}>
+                <option value="client">Client — the server where your application connects</option>
+                <option value="server">Server — the server that reaches the final service</option>
+              </select>
+              <small>Manager 2 applies only this side locally and prepares a partner package for the other server.</small>
+            </div>
             <div className="form-section-title">
               <span className="step-number">1</span>
               <div>
@@ -425,13 +576,13 @@ function App() {
                 <input
                   inputMode="numeric"
                   type="number"
-                  min="1"
+                  min="1024"
                   max="65535"
                   value={serverPort}
                   onChange={(event) => setServerPort(event.target.value)}
                   required
                 />
-                <small>Must be reachable from Server A.</small>
+                <small>Use an unprivileged listener port from 1024 to 65535.</small>
               </label>
               <label className="field">
                 <span>Final service address</span>
@@ -481,10 +632,10 @@ function App() {
 
             <div className="form-actions">
               <button className="primary-button" type="submit" disabled={building}>
-                {building ? "Generating configurations..." : "Generate Client & Server Configs"}
+                {building ? "Applying configuration and starting Core..." : "Apply & Start on This Server"}
               </button>
               <span className="muted small-copy">
-                No server is contacted or changed.
+                This installs and starts only the selected local endpoint.
               </span>
             </div>
           </form>
@@ -521,44 +672,66 @@ function App() {
                 </div>
               ))}
 
-              {result.ok && result.configs && (
+              {result.ok && result.peer_package && (
                 <>
-                  <div className="download-grid">
-                    <button
-                      className="download-card"
-                      type="button"
-                      onClick={() => downloadJson(result.configs!.client.file_name, result.configs!.client.config)}
-                    >
-                      <span className="download-symbol">↓</span>
-                      <strong>Client Configuration</strong>
-                      <small>{result.configs.client.file_name}</small>
-                    </button>
-                    <button
-                      className="download-card"
-                      type="button"
-                      onClick={() => downloadJson(result.configs!.server.file_name, result.configs!.server.config)}
-                    >
-                      <span className="download-symbol">↓</span>
-                      <strong>Server Configuration</strong>
-                      <small>{result.configs.server.file_name}</small>
-                    </button>
+                  <div className="alert success-result">
+                    <strong>{result.local_role === "client" ? "Client" : "Server"} endpoint applied locally</strong>
+                    <span>The matching Core configuration has been saved and the local Core service is running.</span>
                   </div>
+                  <button
+                    className="download-card partner-download"
+                    type="button"
+                    onClick={() => downloadJson("waterwall-manager2-partner-package.json", result.peer_package)}
+                  >
+                    <span className="download-symbol">↓</span>
+                    <strong>Download partner package</strong>
+                    <small>Import this file in Manager 2 on the other server.</small>
+                  </button>
                   <div className="alert warning-alert">
-                    <strong>Keep these files private</strong>
+                    <strong>Protect this package</strong>
                     <span>
-                      Both configurations contain the same shared secret. Store and transfer them securely.
-                      The generated password is held only in this browser session and is not saved by the panel.
+                      It contains the shared encryption secret and both matched endpoint configurations.
+                      Transfer it only through a trusted channel or private VPN, then import it in the other server's Manager 2 panel.
                     </span>
                   </div>
                   {result.warnings?.map((warning, index) => (
                     <p className="warning-line" key={index}>{warning}</p>
                   ))}
                   <button type="button" className="text-button" onClick={clearGeneratedConfigs}>
-                    Clear generated configurations from this page
+                    Clear package data from this page
                   </button>
                 </>
               )}
             </section>
+          )}
+
+          <section className="partner-import-card">
+            <div>
+              <p className="eyebrow">SECOND SERVER</p>
+              <h3>Import a partner package</h3>
+              <p className="muted">
+                On the other server, open its Manager 2 panel and import the package downloaded from the first server.
+                Manager 2 checks the complete pair before applying the matching local side.
+              </p>
+            </div>
+            <label className="secondary-button import-package-button">
+              {importBusy ? "Importing and starting Core..." : "Import partner package"}
+              <input
+                type="file"
+                accept=".json,application/json"
+                disabled={importBusy || building}
+                onChange={(event) => void importPeerPackage(event)}
+              />
+            </label>
+          </section>
+          {connectionError && (
+            <div className="alert error-alert" role="alert">
+              <strong>Setup could not be completed</strong>
+              <span>{connectionError}</span>
+              <button type="button" className="inline-link" onClick={() => setTab("logs")}>
+                Open Logs &amp; Diagnostics
+              </button>
+            </div>
           )}
         </section>
       ) : (

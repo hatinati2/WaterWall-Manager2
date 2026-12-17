@@ -290,3 +290,102 @@ button:disabled { cursor: wait; opacity: .7; }
     align-items: flex-start;
   }
 }
+
+
+.role-field {
+  max-width: 720px;
+  margin-bottom: 20px;
+}
+
+.role-field select {
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #dfe6ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #29374c;
+  font: inherit;
+}
+
+.core-status-card {
+  flex-wrap: wrap;
+}
+
+.core-control-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+  width: 100%;
+}
+
+.partner-download {
+  margin-top: 15px;
+  width: min(100%, 430px);
+}
+
+.partner-import-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid #e3e9f1;
+  border-radius: 12px;
+  background: #fafbfd;
+}
+
+.partner-import-card h3 {
+  margin: 3px 0 6px;
+  color: #25364e;
+  font-size: 15px;
+}
+
+.partner-import-card p:last-child {
+  max-width: 660px;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.import-package-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  min-height: 38px;
+  padding: 9px 13px;
+  border-radius: 8px;
+  border: 1px solid #dbe3ee;
+  color: #43536b;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.import-package-button input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .core-control-actions {
+    justify-content: flex-start;
+  }
+
+  .partner-import-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .partner-download {
+    width: 100%;
+  }
+}
