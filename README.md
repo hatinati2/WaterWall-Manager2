@@ -20,6 +20,49 @@ Read these documents before making project changes:
 
 All software surfaces are English-only: the web panel, installer, wizard, application messages, validation errors, notifications, logs, and generated UI text. Persian is reserved for the separate documentation section under `docs/fa/`.
 
+## Installation and updates
+
+### Supported installation environment
+
+- Ubuntu 24.04 or newer.
+- Linux x64 or ARM64.
+- Git, curl, Python 3.11 or newer, Node.js 20 or newer, and npm must already be installed.
+- The installer does not install missing operating-system packages.
+
+### Fresh installation
+
+Run this command on a supported server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/install.sh | sudo bash
+```
+
+The installer interactively asks you to choose an available HTTP panel TCP port and set the administrator credentials. It does not silently select a replacement port. At the end, it prints the panel URL in this form:
+
+```text
+http://SERVER_IP:PORT/PRIVATE_PATH/
+```
+
+Save the generated URL securely. The installer intentionally refuses to overwrite an existing Manager 2 installation. Do not run the installation command again to update an installed server.
+
+### Update an existing installation
+
+For a server that already has Manager 2 installed with the supported installer, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/update.sh | sudo bash
+```
+
+Run the update command separately on **each server**. By default, it updates the application from the `main` branch. The updater validates the existing installation, checks the updated panel locally, and restores the previous application files if the update health check fails.
+
+The updater preserves the administrator credentials, panel port, private URL path, session signing secret, WaterWall Core binary and manifest, Core runtime files, and systemd service definitions. It restarts the Manager 2 panel only when that panel was active before the update. It does **not** update or restart the WaterWall Core service, modify firewall rules, or change host networking. In-memory Diagnostics are cleared when the panel process restarts.
+
+### Network security
+
+The panel uses direct HTTP by IP. HTTP does not encrypt administrator passwords or session cookies in transit. Restrict the panel TCP port to trusted administrator IP addresses or access it through a private VPN. The installer does not open firewall ports automatically.
+
+See [Local Development and Panel Deployment](docs/DEVELOPMENT.md) and the [Persian installation guide](docs/fa/manager2-installation.md) for additional details.
+
 ## Authoritative technical sources
 
 - [Official WaterWall Core](https://github.com/radkesvat/WaterWall)
