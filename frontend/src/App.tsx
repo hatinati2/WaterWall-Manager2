@@ -559,8 +559,8 @@ function App() {
             <div className="form-section-title">
               <span className="step-number">1</span>
               <div>
-                <h3>Where should the tunnel connect?</h3>
-                <p>Enter the destination server and the service it can reach.</p>
+                <h3>Client → Server B: WaterWall transport connector</h3>
+                <p>The Client connects to the public address of Server B through its WaterWall transport listener.</p>
               </div>
             </div>
             <div className="field-grid">
@@ -568,38 +568,58 @@ function App() {
                 <span>Destination server address</span>
                 <input
                   autoComplete="off"
-                  placeholder="Public IP address or hostname"
+                  placeholder="Public IP address or hostname of Server B"
                   value={serverAddress}
                   onChange={(event) => setServerAddress(event.target.value)}
                   required
                 />
-                <small>Public IP address or hostname of Server B.</small>
+                <small>WaterWall mapping: Client / remote-transport / TcpConnector / settings.address. Enter an address reachable from the Client server.</small>
+              </label>
+            </div>
+
+            <div className="form-section-title local-section">
+              <span className="step-number">2</span>
+              <div>
+                <h3>Server B: WaterWall transport listener</h3>
+                <p>This TcpListener accepts the encrypted transport connection from the Client. Its port is also the destination port used by the Client connector.</p>
+              </div>
+            </div>
+            <div className="field-grid">
+              <label className="field">
+                <span>WaterWall listener bind address on Server B</span>
+                <input
+                  autoComplete="off"
+                  placeholder="Wildcard IP or local interface IP"
+                  value={serverListenAddress}
+                  onChange={(event) => setServerListenAddress(event.target.value)}
+                  required
+                />
+                <small>WaterWall mapping: Server / remote-entry / TcpListener / settings.address. Choose a wildcard address or an IP assigned to Server B.</small>
               </label>
               <label className="field">
-                <span>WaterWall transport listener port</span>
+                <span>WaterWall listener port on Server B</span>
                 <input
                   inputMode="numeric"
                   type="number"
                   min="1024"
                   max="65535"
-                  placeholder="Enter the WaterWall transport port"
+                  placeholder="Enter the Server B transport listener port"
                   value={serverPort}
                   onChange={(event) => setServerPort(event.target.value)}
                   required
                 />
-                <small>This is the WaterWall listener port on the destination server, not the final service port.</small>
+                <small>WaterWall mapping: Server / remote-entry / TcpListener / settings.port. The Client / remote-transport / TcpConnector uses this same port.</small>
               </label>
-              <label className="field">
-                <span>WaterWall listener bind address on Server B</span>
-                <input
-                  autoComplete="off"
-                  placeholder="0.0.0.0, ::, or a local interface IP"
-                  value={serverListenAddress}
-                  onChange={(event) => setServerListenAddress(event.target.value)}
-                  required
-                />
-                <small>Bind the destination server's WaterWall transport listener to a wildcard address or a specific local interface IP.</small>
-              </label>
+            </div>
+
+            <div className="form-section-title local-section">
+              <span className="step-number">3</span>
+              <div>
+                <h3>Server B → Final service: TCP connector</h3>
+                <p>After decrypting the tunnel traffic, Server B connects to the final service at this address and port.</p>
+              </div>
+            </div>
+            <div className="field-grid">
               <label className="field">
                 <span>Final service address</span>
                 <input
@@ -609,7 +629,7 @@ function App() {
                   onChange={(event) => setDestinationAddress(event.target.value)}
                   required
                 />
-                <small>Use the actual address where the final service is reachable from Server B. A wildcard bind address is not a connector destination.</small>
+                <small>WaterWall mapping: Server / local-service / TcpConnector / settings.address. Enter the actual service destination; wildcard bind addresses are not valid connector destinations.</small>
               </label>
               <label className="field">
                 <span>Final service port</span>
@@ -618,20 +638,20 @@ function App() {
                   type="number"
                   min="1"
                   max="65535"
-                  placeholder="Final service TCP port"
+                  placeholder="TCP port where the final service listens"
                   value={destinationPort}
                   onChange={(event) => setDestinationPort(event.target.value)}
                   required
                 />
-                <small>This may be the same port selected for the public Client listener.</small>
+                <small>WaterWall mapping: Server / local-service / TcpConnector / settings.port. This can match the Client listener port when that is your intended forwarding setup.</small>
               </label>
             </div>
 
             <div className="form-section-title local-section">
-              <span className="step-number">2</span>
+              <span className="step-number">4</span>
               <div>
-                <h3>Where should users connect on the Client server?</h3>
-                <p>These are the Client-side entry settings. Choose the bind address and port for incoming users.</p>
+                <h3>Client: User entry listener</h3>
+                <p>This TcpListener accepts connections from users or applications on the Client server.</p>
               </div>
             </div>
             <div className="field-grid">
@@ -639,12 +659,12 @@ function App() {
                 <span>Client listener bind address</span>
                 <input
                   autoComplete="off"
-                  placeholder="0.0.0.0, ::, or a local interface IP"
+                  placeholder="Wildcard IP or local interface IP"
                   value={clientListenAddress}
                   onChange={(event) => setClientListenAddress(event.target.value)}
                   required
                 />
-                <small>Use a wildcard address for all interfaces, or a specific IP assigned to the Client server.</small>
+                <small>WaterWall mapping: Client / local-entry / TcpListener / settings.address. Choose a wildcard address or an IP assigned to the Client server.</small>
               </label>
               <label className="field">
                 <span>Client listener port</span>
@@ -658,10 +678,10 @@ function App() {
                   onChange={(event) => setLocalPort(event.target.value)}
                   required
                 />
-                <small>Users connect to the Client server on this TCP port.</small>
+                <small>WaterWall mapping: Client / local-entry / TcpListener / settings.port. Users and applications connect to this TCP port.</small>
               </label>
-
             </div>
+
             <div className="alert warning-alert" role="note">
               <strong>Listener exposure</strong>
               <span>Any listener bound to all interfaces may be reachable from the internet. Configure host and provider firewalls deliberately. Restrict the WaterWall transport port to the Client server where practical.</span>
