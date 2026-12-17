@@ -1,21 +1,25 @@
 # Recipe: Encrypted TCP Service Forwarding
 
 - **Recipe ID:** `tcp.encrypted-forward`
-- **Recipe version:** `1.0.0`
+- **Recipe version:** `1.1.0`
 - **User goal:** `service.forward.tcp`
 - **Status:** Implemented with input, topology, pair, and canonical package validation. An isolated CI roundtrip has verified the pinned official Core v1.6.4 and byte-exact encrypted TCP application traffic. A deployment across two independent VPSs remains unverified.
 
 ## User experience
 
-The user describes one result: make a TCP service reachable through another WaterWall server. The first recipe asks for five fields only:
+The user describes one result: make a TCP service reachable through another WaterWall server. Recipe 1.1.0 asks for seven endpoint values; it does not force a fixed port or bind address:
 
-1. Local port on the source machine.
-2. Public address of the destination WaterWall server.
-3. TCP port exposed by that WaterWall server.
-4. Address of the final service as seen from the destination server.
-5. Port of that final service.
+1. Client listener bind address on the source server.
+2. Client listener port for incoming users/applications.
+3. Public address of the destination WaterWall server.
+4. Server WaterWall listener bind address on the destination server.
+5. Server WaterWall listener/transport port.
+6. Final service address as reached from the destination server.
+7. Final service port.
 
-The local listener binds to `127.0.0.1` by default, so the forwarded service is not exposed on every source-machine interface. The destination-side WaterWall listener binds to `0.0.0.0` so remote clients can reach it. A later UX revision may provide a carefully explained advanced bind-address option; it must not be added as arbitrary node editing.
+Both listener addresses accept an explicit IP literal, including wildcard addresses such as `0.0.0.0` or `::`, loopback addresses, and specific local interface addresses. Both listener ports are user-selected and must be in the unprivileged range 1024-65535. The final service port is independently selected and may be any TCP port from 1-65535.
+
+The Client listener may be exposed publicly when deliberately bound to a wildcard address; host and provider firewalls must then permit the intended users. The Server WaterWall listener bind address is also explicit, not hardcoded. A wildcard address in a listener is not interchangeable with a connector destination: `0.0.0.0` and `::` are bind addresses, while the final service address must identify a concrete reachable endpoint.
 
 ## Fixed topology
 
@@ -27,7 +31,7 @@ Server:
 
 `TcpListener -> EncryptionServer -> TcpConnector`
 
-The Client connector address/port is the destination server address and its WaterWall listener port. The Server connector address/port is the final service. Both encryption peers receive byte-for-byte identical `algorithm`, `password`, `salt`, `kdf-iterations`, and `max-frame-size` settings.
+The Client listener uses the Client bind address/port. The Client connector address/port targets the destination server's WaterWall listener. The Server listener uses the independent Server bind address/port. The Server connector address/port targets the final service. Both encryption peers receive byte-for-byte identical `algorithm`, `password`, `salt`, `kdf-iterations`, and `max-frame-size` settings.
 
 The registry is a static allowlist. User input cannot select a Python module, Node type, import path, graph fragment, shell command, or arbitrary WaterWall setting.
 
@@ -51,10 +55,10 @@ The generated JSON files contain the shared password. Treat both files as secret
 
 Implemented in this slice:
 
-1. Input validation for hostnames/IP literals and integer TCP ports.
+1. Input validation for connector hostnames/IP literals, explicit listener IP bind addresses, and integer TCP ports.
 2. Recipe contract validation, including rejection of unknown fields.
 3. Fixed graph-shape validation for the exact generated Client and Server chains.
-4. Pair validation: shared encryption settings and matching transport/listener ports.
+4. Pair validation: shared encryption settings, matching transport/listener ports, and exact user-selected Client/Server bind addresses.
 5. Secret-length check and log/preview redaction helper.
 6. Canonical partner-package validation and regeneration; modified topology, unknown fields, and non-canonical configurations are rejected.
 7. Local Core configuration application with atomic writes, permission-restricted files, rollback handling, and fixed Start/Stop/Restart controls.

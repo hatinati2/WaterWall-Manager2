@@ -44,6 +44,7 @@ _ALLOWED_ERROR_CODES = {
     "invalid_host",
     "wildcard_destination",
     "invalid_port",
+    "invalid_listener_address",
     "unknown_field",
     "invalid_request",
     "invalid_generated_graph",

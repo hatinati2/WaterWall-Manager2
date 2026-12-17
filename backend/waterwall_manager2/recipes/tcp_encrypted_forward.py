@@ -13,15 +13,13 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 RECIPE_ID = "tcp.encrypted-forward"
-RECIPE_VERSION = "1.0.0"
+RECIPE_VERSION = "1.1.0"
 GOAL_ID = "service.forward.tcp"
 
 CORE_SOURCE_COMMIT = "14113ad791bd6b8a0589b7df63029e9b7bf0bcc2"
 CORE_SOURCE_VERSION = "1.6.4"
 DOCS_SOURCE_COMMIT = "719f346e7f0a695ff6e9236fe20bd5d5a3216ea6"
 
-DEFAULT_CLIENT_LISTEN_ADDRESS = "127.0.0.1"
-DEFAULT_SERVER_LISTEN_ADDRESS = "0.0.0.0"
 ENCRYPTION_ALGORITHM = "chacha20-poly1305"
 KDF_ITERATIONS = 20_000
 MAX_FRAME_SIZE = 16_356
@@ -30,6 +28,8 @@ MAX_SECRET_BYTES = 32
 _ALLOWED_INPUTS = frozenset(
     {
         "local_port",
+        "client_listen_address",
+        "server_listen_address",
         "server_address",
         "server_port",
         "destination_address",
@@ -109,6 +109,29 @@ def _normalise_host(
     return ascii_host.lower()
 
 
+def _normalise_listener_address(
+    value: Any,
+    field: str,
+    errors: list[dict[str, str]],
+) -> str:
+    """Accept an explicit IP bind address, including wildcard listener addresses."""
+    if not isinstance(value, str) or not value.strip():
+        errors.append(_issue(field, "invalid_listener_address", "Enter an IP address to bind the listener."))
+        return ""
+    candidate = value.strip()
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        errors.append(
+            _issue(
+                field,
+                "invalid_listener_address",
+                "Enter a bind IP address such as 0.0.0.0, ::, 127.0.0.1, or a local interface IP.",
+            )
+        )
+        return ""
+
+
 def _port(
     value: Any,
     field: str,
@@ -156,6 +179,8 @@ def _validate_generated_pair(
     server_config: Mapping[str, Any],
     *,
     expected_local_port: int,
+    expected_client_listen_address: str,
+    expected_server_listen_address: str,
     expected_server_address: str,
     expected_server_port: int,
     expected_destination_address: str,
@@ -208,11 +233,11 @@ def _validate_generated_pair(
     server_crypto = server["decrypt-in"].get("settings", {})
 
     checks = (
-        (client_listener.get("address") == DEFAULT_CLIENT_LISTEN_ADDRESS, "client.listener.address"),
+        (client_listener.get("address") == expected_client_listen_address, "client.listener.address"),
         (client_listener.get("port") == expected_local_port, "client.listener.port"),
         (client_transport.get("address") == expected_server_address, "client.connector.address"),
         (client_transport.get("port") == expected_server_port, "client.connector.port"),
-        (server_listener.get("address") == DEFAULT_SERVER_LISTEN_ADDRESS, "server.listener.address"),
+        (server_listener.get("address") == expected_server_listen_address, "server.listener.address"),
         (server_listener.get("port") == expected_server_port, "server.listener.port"),
         (server_service.get("address") == expected_destination_address, "server.service.address"),
         (server_service.get("port") == expected_destination_port, "server.service.port"),
@@ -231,17 +256,20 @@ def build_tcp_encrypted_forward(
     password_factory: Callable[[int], str] = secrets.token_urlsafe,
     salt_factory: Callable[[int], str] = secrets.token_hex,
 ) -> dict[str, Any]:
-    """Build an encrypted TCP forwarding pair from five user-level fields.
+    """Build an encrypted TCP forwarding pair from seven user-entered endpoint values.
 
     Required request fields:
-      - local_port: local TCP port on the source machine
+      - local_port: public-facing TCP port on the source Client server
+      - client_listen_address: local IP address to bind on the Client server
       - server_address: reachable public IP/hostname of the destination machine
-      - server_port: TCP port exposed by the destination WaterWall listener
-      - destination_address: service address as seen from the destination machine
-      - destination_port: final TCP service port
+      - server_listen_address: local IP address to bind on the destination WaterWall listener
+      - server_port: TCP transport port exposed by the destination WaterWall listener
+      - destination_address: concrete service IP/hostname reachable from the destination machine
+      - destination_port: final TCP service port (may equal local_port)
 
-    The local listener is fixed to 127.0.0.1 and the remote listener to 0.0.0.0
-    for this first beginner recipe. No arbitrary nodes or settings are accepted.
+    Both endpoint listener bind addresses are explicit user inputs. Use a
+    wildcard address to listen on all interfaces or a specific local IP to
+    bind one interface. No arbitrary nodes or settings are accepted.
     """
     if not isinstance(request, Mapping):
         return {
@@ -260,6 +288,12 @@ def build_tcp_encrypted_forward(
         errors.append(_issue(unknown, "unknown_field", "This field is not supported by the selected recipe."))
 
     local_port = _port(request.get("local_port"), "local_port", errors, minimum=1024)
+    client_listen_address = _normalise_listener_address(
+        request.get("client_listen_address"), "client_listen_address", errors
+    )
+    server_listen_address = _normalise_listener_address(
+        request.get("server_listen_address"), "server_listen_address", errors
+    )
     server_address = _normalise_host(request.get("server_address"), "server_address", errors)
     server_port = _port(request.get("server_port"), "server_port", errors, minimum=1024)
     destination_address = _normalise_host(request.get("destination_address"), "destination_address", errors)
@@ -312,7 +346,7 @@ def build_tcp_encrypted_forward(
             {
                 "name": "local-entry",
                 "type": "TcpListener",
-                "settings": {"address": DEFAULT_CLIENT_LISTEN_ADDRESS, "port": local_port, "nodelay": True},
+                "settings": {"address": client_listen_address, "port": local_port, "nodelay": True},
                 "next": "encrypt-out",
             },
             {
@@ -334,7 +368,7 @@ def build_tcp_encrypted_forward(
             {
                 "name": "remote-entry",
                 "type": "TcpListener",
-                "settings": {"address": DEFAULT_SERVER_LISTEN_ADDRESS, "port": server_port, "nodelay": True},
+                "settings": {"address": server_listen_address, "port": server_port, "nodelay": True},
                 "next": "decrypt-in",
             },
             {
@@ -355,6 +389,8 @@ def build_tcp_encrypted_forward(
         client_config,
         server_config,
         expected_local_port=local_port,
+        expected_client_listen_address=client_listen_address,
+        expected_server_listen_address=server_listen_address,
         expected_server_address=server_address,
         expected_server_port=server_port,
         expected_destination_address=destination_address,
@@ -369,6 +405,21 @@ def build_tcp_encrypted_forward(
             "errors": pair_errors,
             "warnings": [],
         }
+
+    warnings = [
+        "This recipe uses WaterWall AEAD record encryption. It is not TLS and does not provide a TLS certificate handshake or make the connection appear as HTTPS.",
+        "The destination listener port must be reachable from the source server. This recipe does not change firewall, NAT, routes, sysctl, or network interfaces.",
+        "Both generated config files contain the same shared secret. Keep them private and never publish them or send them through an untrusted channel.",
+        "The official Core documentation states that TCP stream mode does not independently detect replay of a previously valid record. Account for this limitation when the application requires freshness or replay rejection.",
+    ]
+    if client_listen_address in {"0.0.0.0", "::"}:
+        warnings.append(
+            "The Client listener binds to all network interfaces. Anyone who can reach this port may connect; configure host and provider firewalls deliberately."
+        )
+    if server_listen_address in {"0.0.0.0", "::"}:
+        warnings.append(
+            "The Server WaterWall listener binds to all network interfaces. Restrict its transport port to the Client server address in host and provider firewalls."
+        )
 
     return {
         "ok": True,
@@ -407,12 +458,7 @@ def build_tcp_encrypted_forward(
             "protocol_handshake": "not_checked",
             "application_traffic": "not_checked",
         },
-        "warnings": [
-            "This recipe uses WaterWall AEAD record encryption. It is not TLS and does not provide a TLS certificate handshake or make the connection appear as HTTPS.",
-            "The destination listener port must be reachable from the source server. This recipe does not change firewall, NAT, routes, sysctl, or network interfaces.",
-            "Both generated config files contain the same shared secret. Keep them private and never publish them or send them through an untrusted channel.",
-            "The official Core documentation states that TCP stream mode does not independently detect replay of a previously valid record. Account for this limitation when the application requires freshness or replay rejection.",
-        ],
+        "warnings": warnings,
         "runtime_validation_required": True,
     }
 

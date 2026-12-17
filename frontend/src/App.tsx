@@ -115,12 +115,14 @@ function formatDate(value: string) {
 
 function App() {
   const [tab, setTab] = useState<Tab>("wizard");
-  const [localPort, setLocalPort] = useState("1080");
+  const [localPort, setLocalPort] = useState("");
+  const [clientListenAddress, setClientListenAddress] = useState("");
+  const [serverListenAddress, setServerListenAddress] = useState("");
   const [localRole, setLocalRole] = useState<"client" | "server">("client");
   const [serverAddress, setServerAddress] = useState("");
-  const [serverPort, setServerPort] = useState("9443");
-  const [destinationAddress, setDestinationAddress] = useState("127.0.0.1");
-  const [destinationPort, setDestinationPort] = useState("22");
+  const [serverPort, setServerPort] = useState("");
+  const [destinationAddress, setDestinationAddress] = useState("");
+  const [destinationPort, setDestinationPort] = useState("");
   const [building, setBuilding] = useState(false);
   const [result, setResult] = useState<BuildResult | null>(null);
   const [connectionError, setConnectionError] = useState("");
@@ -242,6 +244,8 @@ function App() {
     const payload = {
       local_role: localRole,
       local_port: Number(localPort),
+      client_listen_address: clientListenAddress.trim(),
+      server_listen_address: serverListenAddress.trim(),
       server_address: serverAddress.trim(),
       server_port: Number(serverPort),
       destination_address: destinationAddress.trim(),
@@ -520,7 +524,7 @@ function App() {
               <p className="eyebrow">AVAILABLE RECIPE</p>
               <h2>Forward a TCP service through another server</h2>
               <p className="muted">
-                Encrypted TCP forwarding · Recipe 1.0.0
+                Encrypted TCP forwarding · Recipe 1.1.0
               </p>
             </div>
             <span className="recipe-icon" aria-hidden="true">⇄</span>
@@ -564,7 +568,7 @@ function App() {
                 <span>Destination server address</span>
                 <input
                   autoComplete="off"
-                  placeholder="203.0.113.10 or tunnel.example.com"
+                  placeholder="Public IP address or hostname"
                   value={serverAddress}
                   onChange={(event) => setServerAddress(event.target.value)}
                   required
@@ -572,27 +576,40 @@ function App() {
                 <small>Public IP address or hostname of Server B.</small>
               </label>
               <label className="field">
-                <span>WaterWall listener port</span>
+                <span>WaterWall transport listener port</span>
                 <input
                   inputMode="numeric"
                   type="number"
                   min="1024"
                   max="65535"
+                  placeholder="Enter the WaterWall transport port"
                   value={serverPort}
                   onChange={(event) => setServerPort(event.target.value)}
                   required
                 />
-                <small>Use an unprivileged listener port from 1024 to 65535.</small>
+                <small>This is the WaterWall listener port on the destination server, not the final service port.</small>
+              </label>
+              <label className="field">
+                <span>WaterWall listener bind address on Server B</span>
+                <input
+                  autoComplete="off"
+                  placeholder="0.0.0.0, ::, or a local interface IP"
+                  value={serverListenAddress}
+                  onChange={(event) => setServerListenAddress(event.target.value)}
+                  required
+                />
+                <small>Bind the destination server's WaterWall transport listener to a wildcard address or a specific local interface IP.</small>
               </label>
               <label className="field">
                 <span>Final service address</span>
                 <input
                   autoComplete="off"
+                  placeholder="IP address or hostname reachable from Server B"
                   value={destinationAddress}
                   onChange={(event) => setDestinationAddress(event.target.value)}
                   required
                 />
-                <small>Address as seen from Server B, often 127.0.0.1.</small>
+                <small>Use the actual address where the final service is reachable from Server B. A wildcard bind address is not a connector destination.</small>
               </label>
               <label className="field">
                 <span>Final service port</span>
@@ -601,34 +618,54 @@ function App() {
                   type="number"
                   min="1"
                   max="65535"
+                  placeholder="Final service TCP port"
                   value={destinationPort}
                   onChange={(event) => setDestinationPort(event.target.value)}
                   required
                 />
-                <small>For example, 22 for SSH or 443 for HTTPS.</small>
+                <small>This may be the same port selected for the public Client listener.</small>
               </label>
             </div>
 
             <div className="form-section-title local-section">
               <span className="step-number">2</span>
               <div>
-                <h3>Which local port should the Client application use?</h3>
-                <p>This setting belongs to the Client side, even when you are configuring Server B.</p>
+                <h3>Where should users connect on the Client server?</h3>
+                <p>These are the Client-side entry settings. Choose the bind address and port for incoming users.</p>
               </div>
             </div>
-            <label className="field compact-field">
-              <span>Client-side application port</span>
-              <input
-                inputMode="numeric"
-                type="number"
-                min="1"
-                max="65535"
-                value={localPort}
-                onChange={(event) => setLocalPort(event.target.value)}
-                required
-              />
-              <small>Your application will connect to 127.0.0.1:{localPort || "1080"}.</small>
-            </label>
+            <div className="field-grid">
+              <label className="field">
+                <span>Client listener bind address</span>
+                <input
+                  autoComplete="off"
+                  placeholder="0.0.0.0, ::, or a local interface IP"
+                  value={clientListenAddress}
+                  onChange={(event) => setClientListenAddress(event.target.value)}
+                  required
+                />
+                <small>Use a wildcard address for all interfaces, or a specific IP assigned to the Client server.</small>
+              </label>
+              <label className="field">
+                <span>Client listener port</span>
+                <input
+                  inputMode="numeric"
+                  type="number"
+                  min="1024"
+                  max="65535"
+                  placeholder="Public TCP port for users"
+                  value={localPort}
+                  onChange={(event) => setLocalPort(event.target.value)}
+                  required
+                />
+                <small>Users connect to the Client server on this TCP port.</small>
+              </label>
+
+            </div>
+            <div className="alert warning-alert" role="note">
+              <strong>Listener exposure</strong>
+              <span>Any listener bound to all interfaces may be reachable from the internet. Configure host and provider firewalls deliberately. Restrict the WaterWall transport port to the Client server where practical.</span>
+            </div>
 
             <div className="form-actions">
               <button className="primary-button" type="submit" disabled={building}>

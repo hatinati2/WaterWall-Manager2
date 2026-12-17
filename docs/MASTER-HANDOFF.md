@@ -55,6 +55,19 @@ Not yet implemented/proven:
 
 Do not conflate Core service startup with real remote-network reachability. CI proves the pinned Core binary accepts this Recipe and carries actual TCP application data in isolated tests. It does not prove a production two-VPS deployment. Do not expose the HTTP panel to untrusted networks. PR #1 is merged; do not claim remote-host acceptance until an isolated two-host network test has actually been run.
 
+## Pending feature update — `feat/public-client-listener` (not merged yet)
+
+The current implementation work is extending the encrypted TCP Recipe to support public service entry points without hardcoding either endpoint's listener bind address or any port value:
+
+- Recipe version 1.1.0 adds explicit Client listener bind address and Server WaterWall listener bind address inputs. Each accepts an IP literal, including wildcard (`0.0.0.0` / `::`), loopback, or a specific local interface IP.
+- The Client public-entry port, Server WaterWall transport port, and final destination service port remain independent user-entered values. A use case may intentionally select the same public-entry and final-service port, while keeping the inter-Core transport port separate.
+- The UI leaves all address/port fields blank instead of preselecting values such as `127.0.0.1`, `1080`, or `9443`.
+- Wildcard addresses are valid listener bind addresses, but not valid connector destinations. A final service connector must use a concrete IP/hostname reachable from the destination server; this is a bind/routing semantic, not a hardcoded loopback requirement.
+- Canonical partner-package validation regenerates the pair with both explicit bind addresses. CI fixtures use documentation-only values and loopback; no user's actual IP, hostname, private panel path, credentials, or service port belongs in repository content.
+- This remains repository-only work until merged and installed by the owner. It does not modify either live VPS, firewall, service, or traffic.
+
+Once this branch is merged, recheck all CI jobs and update the verified implementation snapshot above. Do not describe the new behavior as present on the already-installed VPSs until the updated application has been installed there and validated.
+
 # PART A — THE MOST IMPORTANT PRODUCT REQUIREMENT
 
 ## A1. The owner does not want another professional-only panel

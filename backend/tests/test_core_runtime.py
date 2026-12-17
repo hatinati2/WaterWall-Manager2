@@ -58,9 +58,11 @@ class FakeControl:
 def build_pair():
     result = build_tcp_encrypted_forward(
         {
-            "local_port": 1080,
+            "local_port": 25001,
+            "client_listen_address": "0.0.0.0",
+            "server_listen_address": "0.0.0.0",
             "server_address": "203.0.113.44",
-            "server_port": 9443,
+            "server_port": 25002,
             "destination_address": "127.0.0.1",
             "destination_port": 22,
         },
@@ -164,7 +166,7 @@ class CoreRuntimeTests(unittest.TestCase):
     def test_peer_package_rejects_topology_changes_and_unknown_fields(self) -> None:
         package = make_peer_package(self.pair, target_role="server")
         tampered = json.loads(json.dumps(package))
-        tampered["configs"]["server"]["nodes"][0]["settings"]["address"] = "127.0.0.1"
+        tampered["configs"]["server"]["nodes"][0]["settings"]["port"] += 1
         with self.assertRaises(CoreRuntimeError):
             validate_peer_package(tampered)
         extra = dict(package, shell_command="id")
@@ -177,7 +179,7 @@ class CoreRuntimeTests(unittest.TestCase):
         with self.assertRaises(CoreRuntimeError):
             validate_peer_package({
                 "schema_version": 1,
-                "recipe": {"id": "tcp.encrypted-forward", "version": "1.0.0"},
+                "recipe": {"id": "tcp.encrypted-forward", "version": "1.1.0"},
                 "target_role": [],
                 "configs": self.pair,
             })
@@ -215,9 +217,11 @@ class CoreRuntimeTests(unittest.TestCase):
         original = (self.runtime.runtime_dir / "tunnel.json").read_bytes()
         new_pair = build_tcp_encrypted_forward(
             {
-                "local_port": 1081,
+                "local_port": 25011,
+                "client_listen_address": "192.0.2.10",
+                "server_listen_address": "192.0.2.20",
                 "server_address": "203.0.113.45",
-                "server_port": 9444,
+                "server_port": 25012,
                 "destination_address": "127.0.0.1",
                 "destination_port": 22,
             },

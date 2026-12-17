@@ -227,7 +227,7 @@ missing_csrf_status="$(curl --silent --output /dev/null --write-out '%{http_code
   --data '{}' "$base_url/api/recipes/tcp.encrypted-forward/build")"
 [[ "$missing_csrf_status" == "403" ]]
 
-build_body='{"local_port":1080,"server_address":"203.0.113.10","server_port":9443,"destination_address":"127.0.0.1","destination_port":22}'
+build_body='{"local_port":25001,"client_listen_address":"127.0.0.1","server_listen_address":"127.0.0.1","server_address":"203.0.113.10","server_port":25002,"destination_address":"127.0.0.1","destination_port":22}'
 curl --fail --silent --show-error \
   --cookie "$COOKIE_JAR" \
   -H "Origin: $origin" -H "X-CSRF-Token: $csrf_token" -H "Content-Type: application/json" \

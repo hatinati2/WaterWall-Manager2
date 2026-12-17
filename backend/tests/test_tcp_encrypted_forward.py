@@ -14,11 +14,13 @@ from waterwall_manager2.recipes.tcp_encrypted_forward import (
 class TcpEncryptedForwardRecipeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.request = {
-            "local_port": 1080,
+            "local_port": 25001,
+            "client_listen_address": "0.0.0.0",
+            "server_listen_address": "0.0.0.0",
             "server_address": "203.0.113.44",
-            "server_port": 9443,
+            "server_port": 25002,
             "destination_address": "127.0.0.1",
-            "destination_port": 443,
+            "destination_port": 25001,
         }
 
     @staticmethod
@@ -57,13 +59,34 @@ class TcpEncryptedForwardRecipeTests(unittest.TestCase):
         )
         self.assertEqual(client["nodes"][2]["settings"]["address"], "203.0.113.44")
         self.assertEqual(server["nodes"][2]["settings"]["address"], "127.0.0.1")
+        self.assertEqual(client["nodes"][0]["settings"]["port"], 25001)
+        self.assertEqual(server["nodes"][2]["settings"]["port"], 25001)
+        self.assertEqual(client["nodes"][2]["settings"]["port"], 25002)
+        self.assertEqual(server["nodes"][0]["settings"]["port"], 25002)
 
-    def test_source_listener_is_loopback_and_remote_listener_is_public(self) -> None:
+    def test_both_endpoint_listener_addresses_are_user_selected(self) -> None:
         result = self.build()
         client = result["configs"]["client"]["config"]
         server = result["configs"]["server"]["config"]
-        self.assertEqual(client["nodes"][0]["settings"]["address"], "127.0.0.1")
+        self.assertEqual(client["nodes"][0]["settings"]["address"], "0.0.0.0")
         self.assertEqual(server["nodes"][0]["settings"]["address"], "0.0.0.0")
+
+        request = dict(self.request)
+        request["client_listen_address"] = "192.0.2.10"
+        request["server_listen_address"] = "192.0.2.20"
+        custom = self.build(request)
+        self.assertTrue(custom["ok"])
+        self.assertEqual(custom["configs"]["client"]["config"]["nodes"][0]["settings"]["address"], "192.0.2.10")
+        self.assertEqual(custom["configs"]["server"]["config"]["nodes"][0]["settings"]["address"], "192.0.2.20")
+
+    def test_listener_addresses_accept_ipv6_and_reject_hostnames(self) -> None:
+        request = dict(self.request, client_listen_address="::", server_listen_address="2001:db8::10")
+        result = self.build(request)
+        self.assertTrue(result["ok"])
+        request["client_listen_address"] = "listener.example"
+        rejected = self.build(request)
+        self.assertFalse(rejected["ok"])
+        self.assertIn("invalid_listener_address", {issue["code"] for issue in rejected["errors"]})
 
     def test_server_connector_port_matches_server_listener_port(self) -> None:
         result = self.build()

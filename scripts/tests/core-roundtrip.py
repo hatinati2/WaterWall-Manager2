@@ -80,7 +80,7 @@ def api_request(
             code = None
             detail = None
         safe_codes = {
-            "invalid_host", "invalid_origin", "wildcard_destination", "invalid_port",
+            "invalid_host", "invalid_origin", "wildcard_destination", "invalid_port", "invalid_listener_address",
             "unknown_field", "invalid_request", "invalid_generated_graph",
             "duplicate_node", "invalid_chain_end", "broken_chain", "pair_mismatch",
             "secret_generation_failed", "salt_generation_failed", "unsupported_recipe",
@@ -279,6 +279,8 @@ def main() -> None:
             body={
                 "local_role": "server",
                 "local_port": client_port,
+                "client_listen_address": "127.0.0.1",
+                "server_listen_address": "127.0.0.1",
                 "server_address": "127.0.0.1",
                 "server_port": server_port,
                 "destination_address": "127.0.0.1",
