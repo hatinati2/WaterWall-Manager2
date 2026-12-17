@@ -15,7 +15,8 @@ Read these documents before making project changes:
 
 ## Persian installation and operation guides
 
-- [راهنمای فارسی نصب و بهره‌برداری](docs/fa/README.md)
+- [راهنمای فارسی نصب پنل Manager 2 و دسترسی با IP:PORT/PATH](docs/fa/manager2-installation.md)
+- [فهرست آموزش‌ها و مدل‌های تونل](docs/fa/README.md)
 
 All software surfaces are English-only: the web panel, installer, wizard, application messages, validation errors, notifications, logs, and generated UI text. Persian is reserved for the separate documentation section under `docs/fa/`.
 
