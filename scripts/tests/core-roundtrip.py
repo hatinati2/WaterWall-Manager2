@@ -277,6 +277,7 @@ def main() -> None:
             base_url, cookie_header, origin, csrf, "/api/core/apply",
             method="POST",
             body={
+                "recipe_id": "tcp.mux-encrypted-forward",
                 "local_role": "server",
                 "local_port": client_port,
                 "client_listen_address": "127.0.0.1",
@@ -369,7 +370,7 @@ def main() -> None:
         if stopped.get("ok") is not True or stopped.get("core", {}).get("runtime_state") != "stopped":
             fail("The restricted Core controller could not stop the Server endpoint.")
 
-        print("Isolated Core roundtrip passed: official v1.6.4 binaries, paired Recipe, encrypted TCP path, exact payload, Start/Restart/Stop controls.")
+        print("Isolated Core roundtrip passed: official v1.6.4 binaries, paired Mux + Encryption modules, exact application payload, Start/Restart/Stop controls.")
     finally:
         if client_process is not None and client_process.poll() is None:
             client_process.terminate()

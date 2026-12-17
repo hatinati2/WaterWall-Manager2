@@ -15,10 +15,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from waterwall_manager2.recipes.tcp_encrypted_forward import (
-    RECIPE_ID,
-    RECIPE_VERSION,
-    build_tcp_encrypted_forward,
+from waterwall_manager2.recipes.registry import (
+    DEFAULT_RECIPE_ID,
+    get_recipe_info,
+    validate_recipe_pair,
 )
 
 CORE_SERVICE_NAME = "waterwall-manager2-core.service"
@@ -36,13 +36,23 @@ class CoreRuntimeError(RuntimeError):
         self.code = code
 
 
-def make_peer_package(configs: Mapping[str, Any], *, target_role: str) -> dict[str, Any]:
+def make_peer_package(
+    configs: Mapping[str, Any],
+    *,
+    target_role: str,
+    recipe_id: str = DEFAULT_RECIPE_ID,
+) -> dict[str, Any]:
     """Build the allowlisted package to be imported on the other endpoint."""
     if not isinstance(target_role, str) or target_role not in _ALLOWED_ROLES:
         raise CoreRuntimeError("invalid_core_package")
+    recipe = get_recipe_info(recipe_id)
+    if recipe is None or not isinstance(configs, Mapping):
+        raise CoreRuntimeError("invalid_core_package")
+    if set(configs) != {"client", "server"}:
+        raise CoreRuntimeError("invalid_core_package")
     return {
         "schema_version": 1,
-        "recipe": {"id": RECIPE_ID, "version": RECIPE_VERSION},
+        "recipe": {"id": recipe["id"], "version": recipe["version"]},
         "target_role": target_role,
         "configs": {
             "client": configs["client"],
@@ -52,12 +62,18 @@ def make_peer_package(configs: Mapping[str, Any], *, target_role: str) -> dict[s
 
 
 def validate_peer_package(package: Any) -> tuple[str, dict[str, Any], dict[str, Any]]:
-    """Validate a package by regenerating its exact pair through the audited Recipe."""
+    """Validate a package by regenerating its exact pair through its allowlisted Recipe."""
     if not isinstance(package, dict) or set(package) != _ALLOWED_PACKAGE_KEYS:
         raise CoreRuntimeError("invalid_core_package")
     if type(package.get("schema_version")) is not int or package.get("schema_version") != 1:
         raise CoreRuntimeError("invalid_core_package")
-    if package.get("recipe") != {"id": RECIPE_ID, "version": RECIPE_VERSION}:
+
+    recipe = package.get("recipe")
+    if not isinstance(recipe, dict) or set(recipe) != {"id", "version"}:
+        raise CoreRuntimeError("invalid_core_package")
+    recipe_id = recipe.get("id")
+    recipe_info = get_recipe_info(recipe_id)
+    if recipe_info is None or recipe != {"id": recipe_info["id"], "version": recipe_info["version"]}:
         raise CoreRuntimeError("invalid_core_package")
 
     target_role = package.get("target_role")
@@ -71,47 +87,10 @@ def validate_peer_package(package: Any) -> tuple[str, dict[str, Any], dict[str, 
     server = configs.get("server")
     if not isinstance(client, dict) or not isinstance(server, dict):
         raise CoreRuntimeError("invalid_core_package")
-
-    try:
-        client_nodes = client["nodes"]
-        server_nodes = server["nodes"]
-        if not isinstance(client_nodes, list) or not isinstance(server_nodes, list):
-            raise ValueError
-        client_settings = client_nodes[1]["settings"]
-        server_settings = server_nodes[1]["settings"]
-        local_listener = client_nodes[0]["settings"]
-        server_listener = server_nodes[0]["settings"]
-        remote_connector = client_nodes[2]["settings"]
-        destination_connector = server_nodes[2]["settings"]
-        password = client_settings["password"]
-        salt = client_settings["salt"]
-        request = {
-            "local_port": local_listener["port"],
-            "client_listen_address": local_listener["address"],
-            "server_listen_address": server_listener["address"],
-            "server_address": remote_connector["address"],
-            "server_port": remote_connector["port"],
-            "destination_address": destination_connector["address"],
-            "destination_port": destination_connector["port"],
-        }
-    except (KeyError, IndexError, TypeError):
-        raise CoreRuntimeError("invalid_core_package") from None
-
-    generated = build_tcp_encrypted_forward(
-        request,
-        password_factory=lambda _size: password,
-        salt_factory=lambda _size: salt,
-    )
-    if not generated.get("ok"):
+    if not validate_recipe_pair(recipe_id, configs):
         raise CoreRuntimeError("invalid_core_package")
 
-    canonical = {
-        side: generated["configs"][side]["config"]
-        for side in ("client", "server")
-    }
-    if canonical["client"] != client or canonical["server"] != server:
-        raise CoreRuntimeError("invalid_core_package")
-
+    canonical = {"client": client, "server": server}
     return target_role, canonical, canonical["server" if target_role == "client" else "client"]
 
 
@@ -230,10 +209,13 @@ class CoreRuntime:
         except CoreRuntimeError:
             control = {"active_state": "unavailable", "unit_state": "unknown"}
 
+        recipe_id = state.get("recipe_id") if isinstance(state, dict) else None
+        recipe_info = get_recipe_info(recipe_id)
         configured = (
             isinstance(state, dict)
             and state.get("schema_version") == 1
-            and state.get("recipe_id") == RECIPE_ID
+            and recipe_info is not None
+            and state.get("recipe_version") == recipe_info["version"]
             and state.get("local_role") in _ALLOWED_ROLES
         )
         active_state = control.get("active_state", "unavailable")
@@ -332,7 +314,13 @@ class CoreRuntime:
                 raise CoreRuntimeError("core_start_failed")
             time.sleep(self.poll_interval)
 
-    def apply_pair(self, configs: Mapping[str, Any], *, local_role: str) -> dict[str, Any]:
+    def apply_pair(
+        self,
+        configs: Mapping[str, Any],
+        *,
+        local_role: str,
+        recipe_id: str = DEFAULT_RECIPE_ID,
+    ) -> dict[str, Any]:
         if not isinstance(local_role, str) or local_role not in _ALLOWED_ROLES or not isinstance(configs, Mapping):
             raise CoreRuntimeError("invalid_core_package")
         normalized_configs = {
@@ -340,23 +328,33 @@ class CoreRuntime:
             for side in ("client", "server")
         }
         peer_role = "server" if local_role == "client" else "client"
-        package = make_peer_package(normalized_configs, target_role=peer_role)
+        package = make_peer_package(normalized_configs, target_role=peer_role, recipe_id=recipe_id)
         validated_role, pair, _peer = validate_peer_package(package)
         if validated_role != peer_role:
             raise CoreRuntimeError("invalid_core_package")
-        return self._apply(pair, local_role=local_role)
+        return self._apply(pair, local_role=local_role, recipe_id=recipe_id)
 
     def import_package(self, package: Any) -> dict[str, Any]:
         local_role, configs, _peer = validate_peer_package(package)
-        return self._apply(configs, local_role=local_role)
+        recipe_id = package["recipe"]["id"]
+        return self._apply(configs, local_role=local_role, recipe_id=recipe_id)
 
-    def _apply(self, configs: Mapping[str, Any], *, local_role: str) -> dict[str, Any]:
+    def _apply(
+        self,
+        configs: Mapping[str, Any],
+        *,
+        local_role: str,
+        recipe_id: str = DEFAULT_RECIPE_ID,
+    ) -> dict[str, Any]:
+        recipe_info = get_recipe_info(recipe_id)
+        if recipe_info is None:
+            raise CoreRuntimeError("invalid_core_package")
         peer_role = "server" if local_role == "client" else "client"
-        peer_package = make_peer_package(configs, target_role=peer_role)
+        peer_package = make_peer_package(configs, target_role=peer_role, recipe_id=recipe_id)
         metadata = {
             "schema_version": 1,
-            "recipe_id": RECIPE_ID,
-            "recipe_version": RECIPE_VERSION,
+            "recipe_id": recipe_info["id"],
+            "recipe_version": recipe_info["version"],
             "local_role": local_role,
             "peer_role": peer_role,
             "applied_at": datetime.now(timezone.utc).isoformat(),

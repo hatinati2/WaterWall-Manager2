@@ -39,9 +39,12 @@ The official Core and documentation define what WaterWall can do. Manager 2 must
 
 ## Current implementation status
 
-The first encrypted TCP forwarding vertical slice is merged into `main` (squash merge of [PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1)):
+The first encrypted TCP forwarding vertical slice is merged into `main` (squash merge of [PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1)). The modular recipe engine is introduced in the current development branch:
 
-- A fixed-topology, allowlisted encrypted TCP forwarding Recipe that generates a matched Client and Server pair while accepting user-selected bind IPs and independent listener/transport/service ports.
+- A versioned, allowlisted module registry and paired-chain composer. Client layers are composed in declared order; Server counterparts are composed in reverse order and validated as one matched pair.
+- The original encrypted TCP forwarding Recipe remains available unchanged for existing installations and partner packages.
+- A second `tcp.mux-encrypted-forward` Recipe combines Multiplexing (Mux) and WaterWall AEAD Encryption. It uses only the official v1.6.4 Core nodes and keeps all listener binds and ports operator-selected.
+- The authenticated module catalog distinguishes ready modules from Core-supported modules whose Manager 2 integration is still pending. TLS remains pending secure certificate/private-key provisioning; Half-Duplex remains pending validated two-direction path composition.
 - Input, fixed-topology, and pair checks, plus recursive secret redaction.
 - A FastAPI panel API mounted beneath a single installer-generated private URL path.
 - An English-only, left-to-right React/Vite panel with administrator login, a beginner Wizard, and a **Logs & Diagnostics** section.
@@ -50,9 +53,9 @@ The first encrypted TCP forwarding vertical slice is merged into `main` (squash 
 - A rollback-safe in-place application updater that validates an existing installation, rebuilds the panel and Python environment, preserves administrator/panel settings and Core runtime files, and restores the previous app if the local health check fails.
 - An authenticated Core status card/API and local lifecycle controls. The panel applies only the selected local endpoint, starts its managed Core service, and supports Start/Stop/Restart.
 - A strict partner-package workflow: download the matching other-side package from the first panel, transfer it privately, and import it in Manager 2 on the second server. Imported topology and values are revalidated against the allowlisted Recipe.
-- Isolated CI coverage with two independent official v1.6.4 Core processes, an encrypted TCP byte-exact payload roundtrip, and Start/Restart/Stop controls.
+- Isolated Core CI coverage exercises the new Mux + Encryption Recipe with two independent official v1.6.4 Core processes and a byte-exact application payload roundtrip. The separate two-panel integration continues to verify the original encrypted TCP Recipe, cross-panel session rejection, partner import, Start/Restart/Stop, and sanitized diagnostics. The Mux roundtrip runs on loopback; it is not a two-VPS/public-WAN test.
 - A second CI integration test now starts two independent Manager 2 HTTP panel processes with separate private paths, administrator credentials, session secrets and runtime directories. Panel A uses its installed Core systemd service and root-owned restricted broker; Panel B imports the actual partner package and manages a second official Core process with a fixed-action test controller. The test verifies cross-panel session rejection, encrypted application traffic, restart/stop and sanitized diagnostic exports.
-- Persian installation and operating guides under `docs/fa/`, linked above from this README.
+- Persian installation and operating guides under `docs/fa/`, including separate guides for standard TCP forwarding and Mux + Encryption.
 
 **Required panel URL:**
 
@@ -68,7 +71,7 @@ See [Local Development and Panel Deployment](docs/DEVELOPMENT.md) for running th
 
 ### Important limitations
 
-This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules or change host networking. The second server is still reached by a user-mediated package transfer; there is no SSH Agent or automatic remote deployment yet.
+The current modular catalog enables only the reviewed Encryption and Mux layers. TLS and Half-Duplex are shown as integration pending and are not executable choices yet. This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules or change host networking. The second server is still reached by a user-mediated package transfer; there is no SSH Agent or automatic remote deployment yet.
 
 The two-panel CI test runs on one disposable Ubuntu runner over loopback. Panel A is installed normally and uses the real systemd service/broker. Panel B is a separate HTTP process with independent authentication and runtime state; its Core lifecycle uses a fixed-action test controller, not a second installed systemd service. Both endpoints run independent official v1.6.4 Core processes and carry byte-exact application data through the encrypted TCP chain. This is stronger than a single-panel/manual-peer test, but it is not two VPSs, a public-WAN/provider-firewall test, or production qualification. Remote reachability, firewall/provider policy, long-duration health and performance remain unverified.
 

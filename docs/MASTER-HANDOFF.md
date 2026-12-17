@@ -903,3 +903,47 @@ Internally it may use strict, versioned, modular Recipes and sophisticated valid
 The product must hide complexity without hiding risk, and automate correctness without making unsupported claims.
 
 **If a non-expert still has to understand WaterWall Nodes, graph topology, JSON, or Client/Server pairing to use the normal path, Manager 2 has failed its primary goal.**
+
+
+---
+
+## Modular Recipe Engine — development branch update (2026-12-18)
+
+A follow-up modularization change is being prepared on branch `feat/modular-recipe-engine-mux`, based on current `main` commit `ce722d4f3aa5909b20db4ffdd32adbacfe13b994`. Keep it in a Draft PR until backend tests, frontend build, installer smoke, and the real pinned-Core Mux payload roundtrip all pass.
+
+### Implemented in this branch
+
+- Added `waterwall_manager2.modules.registry` as a static allowlist and module composition engine. It exposes safe catalog metadata, rejects unknown/pending modules and duplicate/unmatched stacks, and builds deterministic linear graphs.
+- Paired module composition preserves Client declaration order and reverses the corresponding Server-side module order.
+- Added a second recipe, `tcp.mux-encrypted-forward` v1.0.0, composed from `multiplexing.mux` and `security.encryption`.
+  - Client topology: `TcpListener -> MuxClient -> EncryptionClient -> TcpConnector`.
+  - Server topology: `TcpListener -> EncryptionServer -> MuxServer -> TcpConnector`.
+  - Mux uses the official documented timer-based parent selection (with its required duration) and matching Reactive flow control.
+  - The existing `tcp.encrypted-forward` v1.1.0 Recipe and package format remain accepted.
+- Added authenticated `GET /api/modules` and generalized the Recipe build route to allow only static registry IDs.
+- The Core API accepts an explicit allowlisted `recipe_id`; peer packages include the matching recipe ID/version and are validated by regenerating the exact endpoint pair through that recipe.
+- Core runtime status now recognizes any registered Recipe/version instead of hard-coding the original TCP recipe.
+- The panel exposes the Mux selection and a module catalog. TLS and Half-Duplex are accurately marked `integration_pending`, not selectable/ready.
+  - TLS remains pending secure certificate/private-key provisioning and handling in both local runtime and partner packages. Do not disable TLS certificate verification as a shortcut.
+  - Half-Duplex remains pending a tested pair of independent directional carrier paths and the server-side pair references.
+- Added backend tests for composition order, pending/unknown module rejection, Mux pair regeneration, endpoint tampering, recipe catalog and Mux peer import.
+- The installer smoke test's isolated Core roundtrip now selects `tcp.mux-encrypted-forward`; the separate two-Manager integration continues testing the original Recipe for backward compatibility.
+- Added Persian Mux guide `docs/fa/models/tcp-mux-encrypted-forwarding.md` and linked it from the Persian guide index and installation documentation.
+
+### Exact pinned Core compatibility
+
+The Manager 2 installer uses official WaterWall Core v1.6.4. The annotated `v1.6.4` tag resolves to source commit:
+
+```text
+4f9b32653b1aaa7630e86bcb542a2c06dc71e4a4
+```
+
+The tree at that exact release commit contains `MuxClient`, `MuxServer`, `EncryptionClient`, `EncryptionServer`, and the official Mux test cases. The new Mux Recipe records this exact release commit rather than a later `main` commit.
+
+### Validation status and operational boundaries
+
+- Unit/API tests and CI are added but must not be described as passing until the new Draft PR workflow reports success.
+- The installer smoke test is designed to run the two-Core Mux + Encryption payload roundtrip on loopback with the pinned v1.6.4 binary. This is not a two-VPS/public-WAN test.
+- The old encrypted TCP recipe remains the default selection unless an operator explicitly chooses Mux.
+- No live VPS, firewall, NAT, routes, sysctl, interfaces, Core service, or network state was changed while preparing this branch.
+- The user has confirmed that they independently ran the previously supplied application updater successfully on both VPSs. No new updater command is needed until this PR is merged and the user asks/chooses to update those installations.
