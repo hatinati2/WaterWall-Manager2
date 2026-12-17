@@ -157,7 +157,13 @@ git clone --quiet --depth 1 --branch "$UPDATE_BRANCH" "$REPOSITORY_URL" "$UPDATE
 
 log "Building the English panel."
 chown -R "$ACCOUNT_NAME:$ACCOUNT_NAME" "$UPDATE_WORK_DIR/source"
-runuser -u "$ACCOUNT_NAME" -- bash -c 'cd "$1/frontend" && npm install --no-audit --no-fund && npm run build' _ "$UPDATE_WORK_DIR/source"
+# Keep npm and build caches inside the temporary update workspace. The service
+# account's HOME is its persistent state directory, which must remain untouched.
+install -d -o "$ACCOUNT_NAME" -g "$ACCOUNT_NAME" -m 0700 "$UPDATE_WORK_DIR/build-home"
+runuser -u "$ACCOUNT_NAME" -- env \
+  HOME="$UPDATE_WORK_DIR/build-home" \
+  NPM_CONFIG_CACHE="$UPDATE_WORK_DIR/build-home/.npm" \
+  bash -c 'cd "$1/frontend" && npm install --no-audit --no-fund && npm run build' _ "$UPDATE_WORK_DIR/source"
 [[ -f "$UPDATE_WORK_DIR/source/frontend/dist/index.html" ]] || die "The frontend build did not produce its expected output."
 chown -R root:"$ACCOUNT_NAME" "$UPDATE_WORK_DIR/source"
 chmod -R g+rX,o-rwx "$UPDATE_WORK_DIR/source"
