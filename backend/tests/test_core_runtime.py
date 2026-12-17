@@ -102,10 +102,10 @@ class CoreRuntimeTests(unittest.TestCase):
                     with connection:
                         data = connection.recv(1024)
                         received.append(data)
-                        request = json.loads(data.split(b"\\n", 1)[0])
+                        request = json.loads(data.split(b"\n", 1)[0])
                         assert request == {"action": "status"}
                         connection.sendall(
-                            b'{"ok":true,"active_state":"active","unit_state":"enabled"}\\n'
+                            b'{"ok":true,"active_state":"active","unit_state":"enabled"}\n'
                         )
                 except BaseException as exc:
                     server_errors.append(exc)
@@ -120,7 +120,7 @@ class CoreRuntimeTests(unittest.TestCase):
             self.assertFalse(worker.is_alive())
             self.assertEqual(server_errors, [])
             self.assertEqual(result, {"active_state": "active", "unit_state": "enabled"})
-            self.assertEqual(received, [b'{"action": "status"}\\n'])
+            self.assertEqual(received, [b'{"action": "status"}\n'])
 
     def test_apply_persists_only_the_selected_side_and_starts_core(self) -> None:
         result = self.runtime.apply_pair(self.pair, local_role="client")
