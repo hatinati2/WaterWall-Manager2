@@ -57,6 +57,15 @@ type DiagnosticBundle = {
   };
 };
 
+type CoreStatus = {
+  installed: boolean;
+  version?: string;
+  release?: string;
+  architecture?: string;
+  checksum_verified?: boolean;
+  runtime_state: string;
+};
+
 type AuthStatus = {
   configured: boolean;
   authenticated: boolean;
@@ -99,6 +108,9 @@ function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authMessage, setAuthMessage] = useState("");
   const [csrfToken, setCsrfToken] = useState("");
+  const [coreStatus, setCoreStatus] = useState<CoreStatus | null>(null);
+  const [coreStatusError, setCoreStatusError] = useState("");
+  const [coreStatusLoading, setCoreStatusLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -121,6 +133,32 @@ function App() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated) {
+      setCoreStatus(null);
+      setCoreStatusError("");
+      setCoreStatusLoading(false);
+      return;
+    }
+    let active = true;
+    setCoreStatusLoading(true);
+    fetch(`${API_BASE}/core/status`, { credentials: "same-origin", cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Core status is unavailable.");
+        return (await response.json()) as CoreStatus;
+      })
+      .then((status) => {
+        if (active) setCoreStatus(status);
+      })
+      .catch(() => {
+        if (active) setCoreStatusError("Could not read the local Core installation status.");
+      })
+      .finally(() => {
+        if (active) setCoreStatusLoading(false);
+      });
+    return () => { active = false; };
+  }, [authStatus?.authenticated]);
 
   const login = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -283,6 +321,36 @@ function App() {
           Build a tunnel from your goal. Manager 2 generates both endpoint
           configurations and checks that they match.
         </p>
+      </section>
+
+      <section className="core-status-card" aria-label="Local WaterWall Core status">
+        <div className="core-status-copy">
+          <p className="eyebrow">LOCAL RUNTIME</p>
+          <h2>WaterWall Core</h2>
+          <p className="muted">
+            {coreStatusError
+              ? coreStatusError
+              : coreStatusLoading
+                ? "Checking the locally installed Core release..."
+                : coreStatus?.installed
+                  ? "The official Core binary was installed and checksum-verified with Manager 2. Tunnel activation from this preview is not available yet."
+                  : "The official Core installation was not detected. Re-run the Manager 2 installer to provision it."}
+          </p>
+        </div>
+        <div className="core-status-meta">
+          <span className={coreStatus?.installed ? "core-status-pill installed" : "core-status-pill"}>
+            {coreStatusError
+              ? "Status unavailable"
+              : coreStatusLoading
+                ? "Checking..."
+                : coreStatus?.installed
+                  ? `Installed · ${coreStatus.release ?? coreStatus.version}`
+                  : "Not detected"}
+          </span>
+          {coreStatus?.installed && (
+            <small>{coreStatus.architecture} · SHA-256 verified</small>
+          )}
+        </div>
       </section>
 
       <nav className="tabs" aria-label="Main navigation">
