@@ -72,7 +72,9 @@ class DiagnosticStoreTests(unittest.TestCase):
         self.assertFalse(bundle["privacy"]["includes_credentials_or_private_keys"])
         self.assertFalse(bundle["privacy"]["includes_server_addresses"])
         self.assertNotIn("private-key=abc", serialized)
-        self.assertNotIn("exception_message", serialized)
+        event = bundle["events"][0]
+        self.assertNotIn("exception_message", event)
+        self.assertNotIn("exception message text", serialized)
 
     def test_clear_removes_all_in_memory_events(self) -> None:
         self.store.record("APP_STARTED")
