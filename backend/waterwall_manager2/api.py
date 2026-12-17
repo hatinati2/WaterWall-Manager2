@@ -1,37 +1,43 @@
-"""Local-first HTTP API for the Manager 2 development panel.
+"""HTTP API and path-mounted single-admin panel for Manager 2.
 
-This early panel API is intentionally restricted to loopback clients. It is
-not a remotely deployable production API and must sit behind authentication,
-CSRF protection, secure session handling, and an explicit host-ownership model
-before remote access or deployment operations are added.
+Production access is served only below an installer-generated secret path. The
+HTTP server is intentionally compatible with direct IP:port access; because
+the owner requires HTTP, deployment must restrict source IPs at the network
+firewall. The secret URL path is defense-in-depth, not a replacement for login.
 """
 from __future__ import annotations
 
 import ipaddress
 import json
+import os
+import threading
 import time
+from collections import defaultdict, deque
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
+from waterwall_manager2 import auth
 from waterwall_manager2.diagnostics import DiagnosticStore, new_request_id
 from waterwall_manager2.recipes.registry import build_recipe
+from waterwall_manager2.request_security import (
+    InvalidHostHeader,
+    InvalidOriginHeader,
+    RequestSecurityConfigurationError,
+    validate_panel_request,
+)
 
 app = FastAPI(
     title="WaterWall Manager 2 API",
-    version="0.1.0",
+    version="0.2.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
 
-_ALLOWED_ORIGINS = {
-    "http://127.0.0.1:5173",
-    "http://localhost:5173",
-}
-_ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_PUBLIC_AUTH_PATHS = {"/api/health", "/api/auth/status", "/api/auth/login"}
 _ALLOWED_ERROR_CODES = {
     "invalid_host",
     "wildcard_destination",
@@ -49,44 +55,179 @@ _ALLOWED_ERROR_CODES = {
 }
 
 diagnostics = DiagnosticStore(max_events=500)
+_login_failures: dict[str, deque[float]] = defaultdict(deque)
+_login_lock = threading.Lock()
+_LOGIN_WINDOW_SECONDS = 15 * 60
+_LOGIN_MAX_FAILURES = 5
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=sorted(_ALLOWED_ORIGINS),
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
-)
+def _development_request(request: Request) -> bool:
+    if os.environ.get("WATERWALL_MANAGER2_DEV_MODE") != "1":
+        return False
+    client_host = request.client.host if request.client else ""
+    try:
+        return ipaddress.ip_address(client_host).is_loopback
+    except ValueError:
+        return False
+
+
+def _login_is_limited(client_ref: str) -> bool:
+    now = time.monotonic()
+    with _login_lock:
+        failures = _login_failures[client_ref]
+        while failures and now - failures[0] > _LOGIN_WINDOW_SECONDS:
+            failures.popleft()
+        return len(failures) >= _LOGIN_MAX_FAILURES
+
+
+def _record_login_failure(client_ref: str) -> None:
+    now = time.monotonic()
+    with _login_lock:
+        failures = _login_failures[client_ref]
+        while failures and now - failures[0] > _LOGIN_WINDOW_SECONDS:
+            failures.popleft()
+        failures.append(now)
+
+
+def _clear_login_failures(client_ref: str) -> None:
+    with _login_lock:
+        _login_failures.pop(client_ref, None)
 
 
 @app.middleware("http")
-async def local_only_and_no_cache(request: Request, call_next):
-    """Reject non-loopback requests and prevent browser/proxy caching."""
-    host = request.url.hostname
-    if host not in _ALLOWED_HOSTS:
-        return JSONResponse({"detail": "Local access only."}, status_code=403)
+async def panel_path_auth_and_headers(request: Request, call_next):
+    """Strip the random URL prefix, check Host/Origin, enforce login and CSRF."""
+    base_path = auth.get_base_path()
+    if base_path is None:
+        return JSONResponse(
+            {"detail": "The panel is not provisioned. Run the Manager 2 installer."},
+            status_code=503,
+        )
 
-    client_host = request.client.host if request.client else ""
-    try:
-        is_loopback = ipaddress.ip_address(client_host).is_loopback
-    except ValueError:
-        is_loopback = False
-    if not is_loopback:
-        return JSONResponse({"detail": "Local access only."}, status_code=403)
+    incoming_path = request.scope.get("path", "")
+    if incoming_path != base_path and not incoming_path.startswith(base_path + "/"):
+        return JSONResponse({"detail": "Not found."}, status_code=404)
 
-    origin = request.headers.get("origin")
-    if origin and origin not in _ALLOWED_ORIGINS:
-        return JSONResponse({"detail": "Origin is not allowed."}, status_code=403)
+    if incoming_path == base_path:
+        return RedirectResponse(url=f"{base_path}/", status_code=307)
+
+    development = _development_request(request)
+    if os.environ.get("WATERWALL_MANAGER2_DEV_MODE") == "1" and not development:
+        return JSONResponse({"detail": "Development mode is restricted to loopback clients."}, status_code=403)
+
+    if not development:
+        try:
+            validate_panel_request(request)
+        except RequestSecurityConfigurationError:
+            return JSONResponse({"detail": "Panel request security is not configured."}, status_code=503)
+        except InvalidHostHeader:
+            return JSONResponse({"detail": "Invalid Host header."}, status_code=400)
+        except InvalidOriginHeader:
+            return JSONResponse({"detail": "Cross-origin request rejected."}, status_code=403)
+
+    # Strip the external path prefix; the internal routes remain stable.
+    request.scope["path"] = incoming_path[len(base_path):] or "/"
+    request.scope["root_path"] = base_path
+    internal_path = request.scope["path"]
+
+    if internal_path.startswith("/api/") and internal_path not in _PUBLIC_AUTH_PATHS:
+        if development:
+            pass
+        elif not auth.auth_ready():
+            return JSONResponse({"detail": "Panel authentication is not provisioned."}, status_code=503)
+        elif not auth.validate_session(request.cookies.get(auth.SESSION_COOKIE)):
+            return JSONResponse({"detail": "Authentication required."}, status_code=401)
+        elif request.method not in {"GET", "HEAD", "OPTIONS"} and not auth.csrf_valid(
+            request.cookies.get(auth.CSRF_COOKIE),
+            request.headers.get("x-csrf-token"),
+        ):
+            return JSONResponse({"detail": "CSRF validation failed."}, status_code=403)
 
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
 @app.get("/api/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "application": "WaterWall Manager 2"}
+    return {"status": "ok", "application": "WaterWall Manager 2", "version": "0.2.0"}
+
+
+@app.get("/api/auth/status")
+async def auth_status(request: Request) -> dict[str, Any]:
+    development = _development_request(request)
+    authenticated = development or auth.validate_session(request.cookies.get(auth.SESSION_COOKIE))
+    state = auth.public_auth_state(authenticated=authenticated)
+    if authenticated and not development:
+        state["csrf_token"] = request.cookies.get(auth.CSRF_COOKIE)
+    state["development_bypass"] = development
+    return state
+
+
+@app.post("/api/auth/login")
+async def auth_login(request: Request) -> JSONResponse:
+    if not auth.auth_ready():
+        return JSONResponse({"detail": "Panel authentication is not provisioned."}, status_code=503)
+
+    client_host = request.client.host if request.client else "unknown"
+    try:
+        client_ref = auth.login_client_ref(client_host)
+    except RuntimeError:
+        return JSONResponse({"detail": "Panel authentication is not provisioned."}, status_code=503)
+
+    if _login_is_limited(client_ref):
+        return JSONResponse({"detail": "Too many login attempts. Try again later."}, status_code=429)
+
+    try:
+        raw = await request.body()
+        if len(raw) > 4096:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+    except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
+        return JSONResponse({"detail": "The login request must be valid JSON."}, status_code=400)
+
+    username = body.get("username") if isinstance(body, dict) else None
+    password = body.get("password") if isinstance(body, dict) else None
+    if not isinstance(username, str) or not isinstance(password, str) or not auth.verify_credentials(username, password):
+        _record_login_failure(client_ref)
+        return JSONResponse({"detail": "Invalid username or password."}, status_code=401)
+
+    _clear_login_failures(client_ref)
+    session, csrf = auth.issue_session()
+    cookie_path = f"{auth.get_base_path()}/"
+    response = JSONResponse({"authenticated": True, "csrf_token": csrf})
+    response.set_cookie(
+        auth.SESSION_COOKIE,
+        session,
+        max_age=auth.SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=False,
+        samesite="strict",
+        path=cookie_path,
+    )
+    response.set_cookie(
+        auth.CSRF_COOKIE,
+        csrf,
+        max_age=auth.SESSION_TTL_SECONDS,
+        httponly=False,
+        secure=False,
+        samesite="strict",
+        path=cookie_path,
+    )
+    return response
+
+
+@app.post("/api/auth/logout")
+async def auth_logout() -> JSONResponse:
+    response = JSONResponse({"authenticated": False})
+    cookie_path = f"{auth.get_base_path()}/"
+    response.delete_cookie(auth.SESSION_COOKIE, path=cookie_path, httponly=True, samesite="strict")
+    response.delete_cookie(auth.CSRF_COOKIE, path=cookie_path, httponly=False, samesite="strict")
+    return response
 
 
 @app.get("/api/logs")
@@ -121,7 +262,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
     try:
         raw_body = await request.body()
         if len(raw_body) > 16_384:
-            raise ValueError("Request body exceeds the allowed size.")
+            raise ValueError
         body = json.loads(raw_body or b"{}")
         if not isinstance(body, dict):
             body = None
@@ -159,7 +300,7 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
                 duration_ms=duration_ms,
             )
 
-        return JSONResponse(result, status_code=200, headers={"Cache-Control": "no-store"})
+        return JSONResponse(result, status_code=200)
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
         diagnostics.record(
             "RECIPE_BUILD_REJECTED",
@@ -205,3 +346,30 @@ async def build_tcp_encrypted_forward(request: Request) -> JSONResponse:
             },
             status_code=500,
         )
+
+
+@app.get("/{full_path:path}")
+async def panel_files(full_path: str) -> Any:
+    """Serve the built SPA and static assets beneath the external secret path."""
+    configured = os.environ.get("WATERWALL_MANAGER2_FRONTEND_DIR", "")
+    frontend_dir = (
+        Path(configured).resolve()
+        if configured
+        else Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    )
+    index_file = frontend_dir / "index.html"
+    if not index_file.is_file():
+        return JSONResponse({"detail": "Panel frontend is not installed."}, status_code=404)
+
+    if full_path == "api" or full_path.startswith("api/"):
+        return JSONResponse({"detail": "Not found."}, status_code=404)
+
+    requested = (frontend_dir / full_path).resolve()
+    try:
+        requested.relative_to(frontend_dir)
+    except ValueError:
+        return JSONResponse({"detail": "Not found."}, status_code=404)
+
+    if full_path and requested.is_file():
+        return FileResponse(requested)
+    return FileResponse(index_file)
