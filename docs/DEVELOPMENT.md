@@ -1,6 +1,6 @@
 # Local Development and Panel Deployment
 
-Manager 2 includes a local development panel and an Ubuntu installer for a path-mounted HTTP panel. The installer provisions the panel and the official WaterWall Core v1.6.4 in one run.
+Manager 2 includes a beginner-first panel and an Ubuntu installer that installs the panel and official WaterWall Core v1.6.4 in one run. The panel can apply one endpoint locally, manage its Core systemd service, and import/export a strictly validated partner package for the other Manager 2 installation.
 
 ## Requirements
 
@@ -8,6 +8,8 @@ Manager 2 includes a local development panel and an Ubuntu installer for a path-
 - Node.js 20 or newer and npm
 - Git
 - Ubuntu 24.04 or newer for the installer
+- Linux x64 or ARM64 for the pinned Core release
+- A free TCP port from 1024 through 65535 for the panel
 
 ## Local development
 
@@ -39,17 +41,17 @@ Open:
 http://127.0.0.1:5173/manager2/
 ~~~
 
-Development mode is restricted to loopback clients and bypasses administrator login only for local testing. Never enable WATERWALL_MANAGER2_DEV_MODE on a remotely reachable service.
+Development mode is restricted to loopback clients and bypasses administrator login only for local testing. Never enable WATERWALL_MANAGER2_DEV_MODE on a remotely reachable service. The Core control broker is provisioned only by the production installer; unit tests inject a fixed-scope control adapter.
 
-## Production installation
+## One-step production installation
 
-The supported production panel URL is:
+The supported panel URL is:
 
 ~~~text
 http://SERVER_IP:PORT/PRIVATE_PATH/
 ~~~
 
-The URL uses a server IP address, an explicitly selected HTTP port, and an installer-generated random path. No domain or DNS record is required.
+The URL uses a server IP address, an explicitly selected free TCP port, and an installer-generated random path. No domain or DNS record is required.
 
 On supported Ubuntu systems, run:
 
@@ -57,7 +59,7 @@ On supported Ubuntu systems, run:
 curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/install.sh | sudo bash
 ~~~
 
-The installer checks required tools, downloads the pinned official WaterWall Core v1.6.4 release for Linux x64 or ARM64, verifies its published SHA-256 digest and executable version, then provisions one administrator account, generates a random path and session signing secret, builds the frontend, installs the backend into a virtual environment, creates a restricted systemd panel service, and checks its local health endpoint. Core and panel are installed in the same run.
+The installer checks required tools, downloads the pinned official WaterWall Core v1.6.4 release for Linux x64 or ARM64, verifies its published SHA-256 digest and executable version, then provisions one administrator account, generates a random path and session signing secret, builds the frontend, installs the backend into a virtual environment, creates the restricted panel service, creates the Core service and the narrow Unix-socket control broker, and checks the panel health endpoint. Core and panel are installed in the same run.
 
 To install a specific branch:
 
@@ -65,7 +67,27 @@ To install a specific branch:
 curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/install.sh | sudo env WATERWALL_MANAGER2_INSTALL_BRANCH=feat/first-tcp-encrypted-forward-recipe bash
 ~~~
 
-The installer does not install operating-system packages, modify firewall rules, open ports, change routes, modify sysctl or network interfaces, create or activate a tunnel, or alter existing unrelated WaterWall services. The pinned Core binary is installed under /opt/waterwall-manager2/core and is not yet started or configured by this preview.
+The installer does not install operating-system packages, modify firewall rules, open ports, change routes, modify sysctl or network interfaces, or alter existing unrelated WaterWall services. The Core service is not started until the user applies a supported Recipe from the panel.
+
+## Normal two-server workflow
+
+1. Install Manager 2 on Server A and Server B using the same installer. Each server gets its own private panel URL and administrator account.
+2. Open the Manager 2 panel on Server A. Choose the TCP forwarding goal, select **Client** as the local role, enter the remote Server B address/port, final service address/port, and the Client-side local listener port.
+3. Choose **Apply & Start on This Server**. Manager 2 regenerates the canonical Client/Server pair, writes only the Client side to Server A, and starts the local Core service.
+4. Download the partner package from Server A. It contains both matched endpoint configurations and the shared encryption secret. Treat it as sensitive.
+5. Transfer the package to Server B through a trusted channel, such as SCP over SSH or a private VPN. Sign in to the Manager 2 panel on Server B and choose **Import partner package**.
+6. Server B validates the package by regenerating the exact allowlisted Recipe pair, applies only the Server side, and starts its local Core service.
+7. Use the Client-side local listener from your application. Use the Core status card and Start/Stop/Restart controls to manage the local service on either panel.
+
+The partner package is not arbitrary WaterWall JSON. It has a strict schema, a fixed Recipe ID/version and both configurations; Manager 2 rejects changed topology, unknown fields, mismatched values or unrecognized packages. It carries the shared secret, so never send it through a public issue or untrusted chat.
+
+The second endpoint is not deployed over SSH automatically. The user transfers the package and imports it on the other server. This keeps remote credentials and arbitrary shell execution out of the panel.
+
+## Core service and privilege boundary
+
+The Core runs under the dedicated unprivileged `waterwall-manager2` service account. A root-owned Unix-socket broker accepts only four fixed actions from that account: `status`, `start`, `stop`, and `restart`, after checking the peer UID. The panel does not receive sudo permission and keeps `NoNewPrivileges=true`.
+
+The generated Core runtime settings disable splice, TCP tuning and automatic BBR changes. The installer and panel do not add firewall rules or mutate routes, NAT, sysctl, interfaces or other WaterWall services. Listener ports are restricted to 1024-65535 so Core does not need root privileges to bind them.
 
 ## HTTP security requirements
 
@@ -79,12 +101,13 @@ The generated private URL path must be treated as sensitive. Uvicorn access logg
 
 - English-only administrator login and panel UI.
 - Goal-first Wizard for the encrypted TCP forwarding Recipe.
-- Matched Client and Server configuration generation.
-- JSON downloads for both endpoint configurations.
+- Apply and start one local endpoint from the panel.
+- Export/import the strictly validated partner package on the other Manager 2 panel.
+- Local Core status and Start/Stop/Restart controls.
 - Logs & Diagnostics with severity filters, event codes, component names, timestamps, and Request IDs.
 - Sanitized support report copy/download.
 
-The generated configs contain a shared secret and are held in browser memory until cleared or the page is closed. Store downloaded files securely.
+The partner package contains the shared secret. Store and transfer it securely. The panel applies only one local side at a time; the partner package is the handoff artifact for the second endpoint.
 
 ## Diagnostics scope
 
@@ -94,23 +117,27 @@ The panel does not automatically transmit logs to a remote support service. The 
 
 ## Production service commands
 
+Panel service status and logs:
+
 ~~~bash
 sudo systemctl status waterwall-manager2.service
 sudo journalctl -u waterwall-manager2.service -n 100 --no-pager
 sudo systemctl restart waterwall-manager2.service
 ~~~
 
-HTTP access logging is disabled to avoid recording the private URL path. Application diagnostic events are separate and do not contain raw exception messages or configuration payloads.
+Core is managed from the panel. Its fixed local unit is `waterwall-manager2-core.service`; the control broker is `waterwall-manager2-core-control.service`. Do not operate these services manually while the panel is changing a configuration. The broker exposes no arbitrary command interface.
 
-## Not yet implemented or proven
+## Runtime validation evidence and limits
 
-- Core runtime configuration, service lifecycle management, and remote endpoint deployment from the panel.
-- Exact generated-config acceptance by the installed Core binary.
-- Exact-binary configuration acceptance.
-- Core runtime startup, protocol handshake, application traffic, health, rollback, or performance tests.
-- Persistent diagnostic history; current events are held in memory.
-- Automatic remote support-report submission.
-- Multi-user authentication and role management.
-- A tested upgrade/uninstall workflow.
+The GitHub Actions installer smoke test installs the official v1.6.4 binary and panel on a disposable Ubuntu runner, creates two independent Core processes, applies the canonical Client/Server pair, and sends binary TCP data through the encrypted chain to a loopback echo service. The returned bytes must match exactly. The test also exercises Start, Restart and Stop through the Manager 2 API and checks the final stopped state.
 
-Do not expose a development server publicly. The production server requires a valid installer path and configured single-admin authentication.
+This proves that the pinned Core binary accepts this Recipe and carries application data in the isolated same-host CI environment. It does **not** prove two independent VPS deployments, public-network reachability, provider firewall configuration, long-duration operation, performance or production readiness. The panel intentionally does not auto-open ports or configure remote firewalls.
+
+## Diagnostics and limitations
+
+- Diagnostic events are held in memory (up to 500) and clear when the API restarts.
+- Reports are user-initiated exports; no automatic remote support upload exists.
+- Manager 2 does not yet deploy a partner package through an SSH Agent.
+- A tested upgrade/uninstall workflow, persistent diagnostic history, multi-user roles and long-duration/performance qualification remain future work.
+
+Do not expose a development server publicly. Restrict HTTP panel access to trusted source IPs or a private VPN.

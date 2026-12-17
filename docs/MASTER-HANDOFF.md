@@ -14,32 +14,34 @@
 
 # Latest verified implementation snapshot — 2026-12-17
 
-The first end-to-end Manager 2 development slice is on branch `feat/first-tcp-encrypted-forward-recipe`, in Draft PR #1, and is not merged into `main`.
+The Manager 2 development branch is `feat/first-tcp-encrypted-forward-recipe`, in Draft PR #1, and is not merged into `main`.
 
 Implemented in the branch:
 - Fixed allowlisted Recipe registry and `tcp.encrypted-forward` generator for paired Client/Server configs.
-- Input, fixed-topology, pair checks and recursive secret redaction.
-- FastAPI API served under the installer-generated secret path.
-- English-only, LTR React/Vite panel with administrator login, TCP Wizard, Client/Server JSON download, and Logs & Diagnostics.
-- Single-admin scrypt password hash, signed session, CSRF, Host/Origin checks and bounded in-memory login throttling.
-- Secret-safe structured in-memory diagnostics with sanitized report copy/download.
-- Ubuntu 24.04+ installer provisioning the panel and pinned official WaterWall Core v1.6.4 in one run (Linux x64/ARM64; official release SHA-256 and executable version verified), selecting a free HTTP port, provisioning a dedicated service account and administrator, generating a random path and creating a hardened systemd panel service.
-- Authenticated Core status API and panel card showing the installed release and architecture.
-- Persian docs section under `docs/fa/`, linked from root README, including Core install guide, Manager 2 panel install guide, TCP Recipe guide, model index and troubleshooting.
+- Strict partner package schema that regenerates and validates the canonical Recipe pair before importing a target side.
+- Goal-first English/LTR panel with role selection, Apply & Start on this server, partner package download/import, Core status and local Start/Stop/Restart controls.
+- FastAPI API under the installer-generated private path; single-admin scrypt auth, signed session, CSRF, Host/Origin checks and bounded login throttling.
+- Local Core runtime configuration stored atomically with rollback of previous files if application/start fails.
+- Dedicated unprivileged Core systemd unit, plus root-owned Unix-socket controller restricted to the Manager2 service UID and four fixed actions: status/start/stop/restart. The panel itself has no sudo rule and retains `NoNewPrivileges=true`.
+- One-run Ubuntu 24.04+ installer that provisions panel and official WaterWall Core v1.6.4 (Linux x64/ARM64), verifies published SHA-256 and executable version, and creates the private panel path.
+- Secret-safe Logs & Diagnostics with manual sanitized export/copy.
+- Persian documentation under `docs/fa/`, linked from root README.
 
-Latest verified CI at branch head `b59a368a840c4a6461e6a8137cfbd3428292148d`: 40 backend unit tests passed, frontend build passed, and installer shell syntax passed. Newer changes to README and the product-language guard are triggering a fresh CI run; re-check current branch head and workflow before making further claims.
+Latest verified CI at branch head `a99589162b7e73028ec316ceb5516b223535ff6f`:
+- 59 backend tests passed.
+- Frontend production build passed.
+- Full installer smoke passed, including installation of pinned official Core, authentication, CSRF, private-path routing, diagnostics export and a real isolated two-Core TCP roundtrip.
+- The roundtrip runs two independent official v1.6.4 Core processes on one disposable Ubuntu runner, applies the canonical Recipe pair, transmits binary data through the encrypted TCP chain and verifies byte-for-byte echo. Start, Restart and Stop via the Manager2 API are exercised.
 
-Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; documentation instructs trusted-source IP allowlisting or private VPN use. It installs the official Core v1.6.4 beside the panel, verifies the published release digest and executable version, but does not yet start Core or deploy a tunnel. The random path is sensitive and access logging is disabled.
+Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; restrict the panel port to trusted source IPs or use a private VPN. The random path is sensitive and Uvicorn access logging is disabled.
 
 Not yet implemented/proven:
-- Exact generated-config acceptance by the installed Core binary.
-- Core runtime configuration, Core service lifecycle management, actual service startup, handshake, application traffic, health, rollback and performance tests.
-- Remote Agents, automatic remote endpoint deployment or any firewall/network changes.
-- Persistent diagnostics storage or automatic remote report transmission.
-- Manager 2 upgrade/uninstall automation.
-- Operational installation acceptance on a clean production-like Ubuntu VPS.
+- Automatic SSH/Agent deployment of the partner endpoint. The user transfers the package to the second server and imports it in that server's Manager2 panel.
+- Real two-VPS end-to-end testing over public/provider networks; current successful data-path test is isolated loopback on a single disposable runner.
+- Long-duration health, performance, upgrade/uninstall qualification, persistent Diagnostics, or automatic remote support upload.
+- Any firewall, NAT, route, sysctl, interface or unrelated WaterWall service changes.
 
-Do not state that the current generated configs establish a live tunnel. Do not expose the HTTP panel to untrusted networks. Keep PR #1 unmerged until review and required acceptance are complete.
+Do not conflate Core service startup with real remote-network reachability. CI proves the pinned Core binary accepts this Recipe and carries actual TCP application data in the isolated test. It does not prove a production two-VPS deployment. Do not expose the HTTP panel to untrusted networks. Keep PR #1 unmerged until remote-host acceptance and review are complete.
 
 # PART A — THE MOST IMPORTANT PRODUCT REQUIREMENT
 

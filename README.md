@@ -47,7 +47,9 @@ The active development branch now contains a first working vertical slice:
 - An English-only, left-to-right React/Vite panel with administrator login, a beginner Wizard, and a **Logs & Diagnostics** section.
 - A bounded, structured, secret-safe diagnostic event store with severity filters and sanitized report copy/download.
 - An Ubuntu 24.04+ installer that installs the English-only panel and official WaterWall Core together. It pins Core v1.6.4, supports Linux x64 and ARM64, verifies the official SHA-256 digest and executable version, then creates the restricted panel service.
-- An authenticated Core status card/API that displays the verified local release and architecture; the current preview does not yet activate a generated tunnel.
+- An authenticated Core status card/API and local lifecycle controls. The panel applies only the selected local endpoint, starts its managed Core service, and supports Start/Stop/Restart.
+- A strict partner-package workflow: download the matching other-side package from the first panel, transfer it privately, and import it in Manager 2 on the second server. Imported topology and values are revalidated against the allowlisted Recipe.
+- A real isolated CI roundtrip with two independent official v1.6.4 Core processes: a binary payload crosses the encrypted TCP chain and is echoed byte-for-byte; Start/Restart/Stop controls are exercised.
 - Persian installation and operating guides under `docs/fa/`, linked above from this README.
 
 **Required panel URL:**
@@ -64,8 +66,8 @@ See [Local Development and Panel Deployment](docs/DEVELOPMENT.md) for running th
 
 ### Important limitations
 
-This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules or activate a tunnel. The official Core binary is installed beside the panel in the same installer run; live Core configuration/deployment remains a separate release gate.
+This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules, change host networking, or deploy the second endpoint. The official Core binary is installed beside the panel in the same installer run. From the panel, a user can apply and start the chosen local side, download the partner package, and import it in Manager 2 on the other server. The second server is still reached by a user-mediated package transfer; there is no SSH Agent or automatic remote deployment yet.
 
-The current Recipe generates two configurations in memory and lets the user download them. It does not install them on VPSs or start a tunnel. The installer verifies the Core release archive SHA-256 and executable version. Exact generated-config acceptance by that binary, managed Core service startup, protocol handshake, application traffic, health, rollback and performance have not been tested.
+CI verifies the generated recipe against two independent official v1.6.4 Core processes on one disposable runner, including byte-exact TCP application traffic and Start/Restart/Stop. This is strong local runtime evidence, but it is not a two-VPS or production-network test. Firewall access, provider network policy, WAN routing, real remote-host operation, performance and long-duration health still require separate acceptance.
 
 Diagnostics are in-memory and cleared when the API restarts. Support reports are copied or downloaded by the user; no automatic remote support upload exists. Installer upgrade/uninstall automation, persistent logs, Agents and live deployment remain future work.
