@@ -404,16 +404,45 @@ def build_tcp_encrypted_forward(
 
 
 def redact_config(config: Mapping[str, Any]) -> dict[str, Any]:
-    """Return a JSON-like copy with shared secrets removed for logs/previews."""
+    """Return a deep copy with secret-bearing fields redacted recursively."""
     import copy
 
-    redacted = copy.deepcopy(dict(config))
-    nodes = redacted.get("nodes")
-    if isinstance(nodes, list):
-        for node in nodes:
-            if not isinstance(node, dict):
-                continue
-            settings = node.get("settings")
-            if isinstance(settings, dict) and "password" in settings:
-                settings["password"] = "[REDACTED]"
-    return redacted
+    sensitive_names = {
+        "password",
+        "passwd",
+        "secret",
+        "token",
+        "accesstoken",
+        "refreshtoken",
+        "apikey",
+        "privatekey",
+        "psk",
+        "presharedkey",
+        "authorization",
+        "credential",
+        "credentials",
+        "salt",
+        "invite",
+        "pairingcode",
+        "sessionkey",
+        "cookie",
+    }
+
+    def redact(value: Any) -> Any:
+        if isinstance(value, dict):
+            result: dict[str, Any] = {}
+            for key, child in value.items():
+                normalized = re.sub(r"[^a-z0-9]", "", str(key).casefold())
+                is_sensitive = (
+                    normalized in sensitive_names
+                    or normalized.endswith(("password", "passwd", "secret", "token", "privatekey", "presharedkey"))
+                )
+                result[key] = "[REDACTED]" if is_sensitive else redact(child)
+            return result
+        if isinstance(value, list):
+            return [redact(child) for child in value]
+        if isinstance(value, tuple):
+            return [redact(child) for child in value]
+        return copy.deepcopy(value)
+
+    return redact(dict(config))
