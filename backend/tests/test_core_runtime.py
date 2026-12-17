@@ -166,7 +166,7 @@ class CoreRuntimeTests(unittest.TestCase):
     def test_peer_package_rejects_topology_changes_and_unknown_fields(self) -> None:
         package = make_peer_package(self.pair, target_role="server")
         tampered = json.loads(json.dumps(package))
-        tampered["configs"]["server"]["nodes"][0]["settings"]["address"] = "127.0.0.1"
+        tampered["configs"]["server"]["nodes"][0]["settings"]["port"] += 1
         with self.assertRaises(CoreRuntimeError):
             validate_peer_package(tampered)
         extra = dict(package, shell_command="id")
@@ -179,7 +179,7 @@ class CoreRuntimeTests(unittest.TestCase):
         with self.assertRaises(CoreRuntimeError):
             validate_peer_package({
                 "schema_version": 1,
-                "recipe": {"id": "tcp.encrypted-forward", "version": "1.0.0"},
+                "recipe": {"id": "tcp.encrypted-forward", "version": "1.1.0"},
                 "target_role": [],
                 "configs": self.pair,
             })
