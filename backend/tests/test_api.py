@@ -320,6 +320,140 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(first_runtime.status()["role"], "client")
         self.assertEqual(second_runtime.status()["role"], "server")
 
+    def test_managed_tunnel_endpoint_returns_safe_editable_fields(self) -> None:
+        control_state = {"active": False, "enabled": False}
+
+        def control(action: str):
+            if action == "status":
+                return {
+                    "active_state": "active" if control_state["active"] else "inactive",
+                    "unit_state": "enabled" if control_state["enabled"] else "disabled",
+                }
+            if action in {"start", "restart"}:
+                control_state.update(active=True, enabled=True)
+                return None
+            if action == "stop":
+                control_state.update(active=False, enabled=False)
+                return None
+            raise AssertionError(action)
+
+        runtime = CoreRuntime(
+            runtime_dir=self.runtime_temp.name,
+            control_runner=control,
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: runtime):
+            applied = self.client.post(
+                BASE_PATH + "/api/core/apply",
+                json=dict(self.request_body(), local_role="client", recipe_id="tcp.mux-encrypted-forward"),
+            )
+            self.assertEqual(applied.status_code, 200)
+            response = self.client.get(BASE_PATH + "/api/core/managed-tunnel")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["configured"])
+        self.assertEqual(payload["tunnel"]["recipe_id"], "tcp.mux-encrypted-forward")
+        self.assertEqual(payload["tunnel"]["local_role"], "client")
+        self.assertEqual(payload["tunnel"]["server_address"], "203.0.113.10")
+        self.assertEqual(payload["tunnel"]["destination_port"], 25001)
+        self.assertNotIn("password", response.text)
+        self.assertNotIn("salt", response.text)
+        self.assertNotIn("nodes", response.text)
+
+    def test_core_delete_api_stops_core_and_removes_only_managed_files(self) -> None:
+        control_state = {"active": False, "enabled": False}
+        actions: list[str] = []
+
+        def control(action: str):
+            actions.append(action)
+            if action == "status":
+                return {
+                    "active_state": "active" if control_state["active"] else "inactive",
+                    "unit_state": "enabled" if control_state["enabled"] else "disabled",
+                }
+            if action in {"start", "restart"}:
+                control_state.update(active=True, enabled=True)
+                return None
+            if action == "stop":
+                control_state.update(active=False, enabled=False)
+                return None
+            raise AssertionError(action)
+
+        runtime = CoreRuntime(
+            runtime_dir=self.runtime_temp.name,
+            control_runner=control,
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: runtime):
+            applied = self.client.post(
+                BASE_PATH + "/api/core/apply",
+                json=dict(self.request_body(), local_role="server"),
+            )
+            self.assertEqual(applied.status_code, 200)
+            logs_dir = Path(self.runtime_temp.name) / "logs"
+            logs_dir.mkdir()
+            (logs_dir / "core.log").write_text("keep", encoding="utf-8")
+            removed = self.client.post(BASE_PATH + "/api/core/delete", json={})
+            managed = self.client.get(BASE_PATH + "/api/core/managed-tunnel")
+
+        self.assertEqual(removed.status_code, 200)
+        self.assertTrue(removed.json()["deleted"])
+        self.assertFalse(removed.json()["core"]["configured"])
+        self.assertEqual(managed.json(), {"configured": False, "tunnel": None})
+        for filename in ("tunnel.json", "core.json", "peer.json", "runtime-state.json"):
+            self.assertFalse((Path(self.runtime_temp.name) / filename).exists())
+        self.assertEqual((logs_dir / "core.log").read_text(encoding="utf-8"), "keep")
+        self.assertIn("stop", actions)
+        event_codes = {event["event_code"] for event in self.client.get(BASE_PATH + "/api/logs").json()["events"]}
+        self.assertIn("CORE_CONFIGURATION_DELETED", event_codes)
+
+    def test_core_delete_api_keeps_tunnel_when_core_cannot_stop(self) -> None:
+        control_state = {"active": False, "enabled": False}
+        fail_next: str | None = None
+
+        def control(action: str):
+            nonlocal fail_next
+            if action == "status":
+                return {
+                    "active_state": "active" if control_state["active"] else "inactive",
+                    "unit_state": "enabled" if control_state["enabled"] else "disabled",
+                }
+            if action == fail_next:
+                fail_next = None
+                raise CoreRuntimeError("core_stop_failed")
+            if action in {"start", "restart"}:
+                control_state.update(active=True, enabled=True)
+                return None
+            if action == "stop":
+                control_state.update(active=False, enabled=False)
+                return None
+            raise AssertionError(action)
+
+        runtime = CoreRuntime(
+            runtime_dir=self.runtime_temp.name,
+            control_runner=control,
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: runtime):
+            applied = self.client.post(
+                BASE_PATH + "/api/core/apply",
+                json=dict(self.request_body(), local_role="client"),
+            )
+            self.assertEqual(applied.status_code, 200)
+            before = (Path(self.runtime_temp.name) / "tunnel.json").read_bytes()
+            fail_next = "stop"
+            removed = self.client.post(BASE_PATH + "/api/core/delete", json={})
+            status = self.client.get(BASE_PATH + "/api/core/status")
+
+        self.assertEqual(removed.status_code, 503)
+        self.assertFalse(removed.json()["ok"])
+        self.assertEqual(status.json()["runtime_state"], "active")
+        self.assertEqual((Path(self.runtime_temp.name) / "tunnel.json").read_bytes(), before)
+
     def test_core_action_cannot_start_without_an_applied_recipe(self) -> None:
         response = self.client.post(BASE_PATH + "/api/core/action", json={"action": "start"})
         self.assertEqual(response.status_code, 503)

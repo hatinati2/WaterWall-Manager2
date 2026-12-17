@@ -499,3 +499,143 @@ button:disabled { cursor: wait; opacity: .7; }
     flex-direction: column;
   }
 }
+
+
+.tunnel-management-card {
+  margin: 0 0 24px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: 0 10px 35px #182b4510;
+}
+
+.tunnel-management-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.tunnel-management-heading h2 {
+  margin: 2px 0 5px;
+  color: #1d2b40;
+  font-size: 19px;
+  letter-spacing: -.3px;
+}
+
+.tunnel-management-heading .muted {
+  margin: 0;
+  font-size: 12px;
+}
+
+.managed-tunnel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.managed-tunnel-grid > div {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #e6ebf2;
+  border-radius: 9px;
+  background: #fbfcfe;
+}
+
+.managed-tunnel-grid span {
+  display: block;
+  margin-bottom: 5px;
+  color: #718096;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.managed-tunnel-grid strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #26364d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tunnel-management-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.danger-button {
+  min-height: 38px;
+  padding: 9px 13px;
+  border: 1px solid #eccaca;
+  border-radius: 8px;
+  background: #fff;
+  color: #a33b37;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.danger-button:hover:not(:disabled) {
+  border-color: #dfa8a8;
+  background: #fff7f7;
+}
+
+.managed-tunnel-notice {
+  margin: 0 0 13px;
+  color: #276344;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.delete-confirmation {
+  margin-top: 15px;
+  padding: 14px;
+  border: 1px solid #efcccc;
+  border-radius: 10px;
+  background: #fff9f9;
+  color: #813d3d;
+}
+
+.delete-confirmation > strong {
+  display: block;
+  font-size: 12px;
+}
+
+.delete-confirmation > p {
+  margin: 7px 0 12px;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+@media (max-width: 780px) {
+  .managed-tunnel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .tunnel-management-card {
+    padding: 16px;
+  }
+
+  .tunnel-management-heading {
+    flex-direction: column;
+  }
+
+  .managed-tunnel-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tunnel-management-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .tunnel-management-actions button {
+    width: 100%;
+  }
+}

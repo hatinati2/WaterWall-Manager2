@@ -245,6 +245,118 @@ class CoreRuntime:
             return None
         return package
 
+    def read_managed_tunnel(self) -> dict[str, Any] | None:
+        """Return editable endpoint fields for a validated locally managed tunnel.
+
+        The shared secret and raw Core configurations are deliberately omitted.
+        """
+        state = self._read_json("runtime-state.json")
+        package = self._read_json("peer.json")
+        local_config = self._read_json("tunnel.json")
+        if not isinstance(state, dict) or package is None or local_config is None:
+            return None
+
+        recipe_id = state.get("recipe_id")
+        recipe_info = get_recipe_info(recipe_id)
+        local_role = state.get("local_role")
+        if (
+            recipe_info is None
+            or type(state.get("schema_version")) is not int
+            or state.get("schema_version") != 1
+            or state.get("recipe_version") != recipe_info["version"]
+            or not isinstance(local_role, str)
+            or local_role not in _ALLOWED_ROLES
+        ):
+            return None
+
+        try:
+            target_role, configs, _peer = validate_peer_package(package)
+        except CoreRuntimeError:
+            return None
+        peer_role = "server" if local_role == "client" else "client"
+        if (
+            target_role != peer_role
+            or state.get("peer_role") != peer_role
+            or package.get("recipe") != {
+                "id": recipe_info["id"],
+                "version": recipe_info["version"],
+            }
+        ):
+            return None
+        if configs.get(local_role) != local_config:
+            return None
+
+        client_config = configs.get("client")
+        server_config = configs.get("server")
+        if not isinstance(client_config, Mapping) or not isinstance(server_config, Mapping):
+            return None
+        client_nodes = client_config.get("nodes")
+        server_nodes = server_config.get("nodes")
+        if not isinstance(client_nodes, list) or not isinstance(server_nodes, list):
+            return None
+
+        client_listeners = [node for node in client_nodes if isinstance(node, Mapping) and node.get("type") == "TcpListener"]
+        server_listeners = [node for node in server_nodes if isinstance(node, Mapping) and node.get("type") == "TcpListener"]
+        client_connectors = [node for node in client_nodes if isinstance(node, Mapping) and node.get("type") == "TcpConnector"]
+        server_connectors = [node for node in server_nodes if isinstance(node, Mapping) and node.get("type") == "TcpConnector"]
+        if not all(len(items) == 1 for items in (
+            client_listeners,
+            server_listeners,
+            client_connectors,
+            server_connectors,
+        )):
+            return None
+
+        client_listener_settings = client_listeners[0].get("settings")
+        server_listener_settings = server_listeners[0].get("settings")
+        client_connector_settings = client_connectors[0].get("settings")
+        server_connector_settings = server_connectors[0].get("settings")
+        settings = (
+            client_listener_settings,
+            server_listener_settings,
+            client_connector_settings,
+            server_connector_settings,
+        )
+        if any(not isinstance(item, Mapping) for item in settings):
+            return None
+
+        client_listen_address = client_listener_settings.get("address")
+        local_port = client_listener_settings.get("port")
+        server_listen_address = server_listener_settings.get("address")
+        server_address = client_connector_settings.get("address")
+        server_port = client_connector_settings.get("port")
+        destination_address = server_connector_settings.get("address")
+        destination_port = server_connector_settings.get("port")
+        if (
+            not all(isinstance(value, str) and value for value in (
+                client_listen_address,
+                server_listen_address,
+                server_address,
+                destination_address,
+            ))
+            or any(type(value) is not int or not 1 <= value <= 65535 for value in (
+                local_port,
+                server_port,
+                destination_port,
+            ))
+        ):
+            return None
+
+        return {
+            "recipe_id": recipe_info["id"],
+            "recipe_version": recipe_info["version"],
+            "recipe_title": recipe_info["title"],
+            "local_role": local_role,
+            "applied_at": state.get("applied_at"),
+            "client_listen_address": client_listen_address,
+            "local_port": local_port,
+            "server_listen_address": server_listen_address,
+            "server_address": server_address,
+            "server_port": server_port,
+            "destination_address": destination_address,
+            "destination_port": destination_port,
+        }
+
     def _atomic_write(self, filename: str, content: bytes) -> None:
         if self.runtime_dir.is_symlink():
             raise CoreRuntimeError("core_apply_failed")
@@ -313,6 +425,76 @@ class CoreRuntime:
             if time.monotonic() >= deadline:
                 raise CoreRuntimeError("core_start_failed")
             time.sleep(self.poll_interval)
+
+    def _wait_until_inactive(self) -> None:
+        deadline = time.monotonic() + self.wait_timeout
+        while True:
+            status = self._control("status") or {}
+            active_state = status.get("active_state")
+            if active_state in {"inactive", "failed", "not-found"}:
+                return
+            if active_state == "unavailable":
+                raise CoreRuntimeError("core_stop_failed")
+            if time.monotonic() >= deadline:
+                raise CoreRuntimeError("core_stop_failed")
+            time.sleep(self.poll_interval)
+
+    def delete_configuration(self) -> dict[str, Any]:
+        """Stop Core and remove only the four files owned by this Manager 2 tunnel."""
+        managed_tunnel = self.read_managed_tunnel()
+        if managed_tunnel is None:
+            raise CoreRuntimeError("core_not_configured")
+        if self.runtime_dir.is_symlink():
+            raise CoreRuntimeError("core_delete_failed")
+
+        filenames = ("tunnel.json", "core.json", "peer.json", "runtime-state.json")
+        for filename in filenames:
+            path = self.runtime_dir / filename
+            if path.is_symlink() or (path.exists() and not path.is_file()):
+                raise CoreRuntimeError("core_delete_failed")
+
+        try:
+            snapshot = self._snapshot(filenames)
+        except CoreRuntimeError:
+            raise CoreRuntimeError("core_delete_failed") from None
+        previous_status = self.status()
+        previous_active = previous_status.get("service_state") == "active"
+        previous_enabled = previous_status.get("service_enabled") is True
+        try:
+            self._control("stop")
+            self._wait_until_inactive()
+            for filename in filenames:
+                (self.runtime_dir / filename).unlink(missing_ok=True)
+        except CoreRuntimeError:
+            self._restore(snapshot)
+            try:
+                if previous_active:
+                    self._control("restart")
+                    self._wait_until_active()
+                elif previous_enabled:
+                    self._control("start")
+                    self._wait_until_active()
+            except CoreRuntimeError:
+                pass
+            raise
+        except OSError:
+            self._restore(snapshot)
+            try:
+                if previous_active:
+                    self._control("restart")
+                    self._wait_until_active()
+                elif previous_enabled:
+                    self._control("start")
+                    self._wait_until_active()
+            except CoreRuntimeError:
+                pass
+            raise CoreRuntimeError("core_delete_failed") from None
+
+        return {
+            "deleted": True,
+            "tunnel": managed_tunnel,
+            "status": self.status(),
+        }
 
     def apply_pair(
         self,

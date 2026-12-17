@@ -947,3 +947,27 @@ The tree at that exact release commit contains `MuxClient`, `MuxServer`, `Encryp
 - The old encrypted TCP recipe remains the default selection unless an operator explicitly chooses Mux.
 - No live VPS, firewall, NAT, routes, sysctl, interfaces, Core service, or network state was changed while preparing this branch.
 - The user has confirmed that they independently ran the previously supplied application updater successfully on both VPSs. No new updater command is needed until this PR is merged and the user asks/chooses to update those installations.
+
+
+---
+
+## Current tunnel management — development branch update (2026-12-18)
+
+A follow-up feature is being prepared on branch `feat/manage-current-tunnel`, based on current `main` commit `24c1ed9be4acae53af1dce7af06fda237c4d76a4`. Keep it in a Draft PR until backend tests, frontend build, installer smoke, and all current-tunnel management tests pass.
+
+### Intended and implemented scope
+
+- Adds authenticated `GET /api/core/managed-tunnel` to return safe, editable endpoint fields for the locally applied allowlisted Recipe. The response is regenerated from the validated partner package and checked against the exact local `tunnel.json`. It never returns shared secrets or raw Core JSON.
+- Adds `POST /api/core/delete` as a fixed-scope operation with no user-supplied paths or shell commands.
+- Deletion stops/disables the managed Core systemd unit through the existing fixed-action Unix-socket broker, waits for it to become inactive, then removes only `tunnel.json`, `core.json`, `peer.json`, and `runtime-state.json`.
+- The runtime snapshots these files first. If stopping or removing fails, it restores the prior files and attempts to restore the previous service state. Logs, libs, Core binary/manifest, systemd unit, Manager 2 panel settings, and host networking are not removed or modified.
+- The UI adds a **Current tunnel** section with local role, Recipe, endpoint addresses/ports and applied time; **Edit configuration** preloads those values into the existing Wizard; saving changes generates a fresh partner package and reminds the operator to import it on the other server.
+- **Remove tunnel from this server** requires explicit in-panel confirmation and explains that the partner endpoint on the other server is not deleted. The operator must repeat the deletion on the other Manager 2 installation.
+- The current product stores one local Recipe per Manager 2 installation. This feature manages that current local configuration; it is not a multi-tunnel list or concurrent multi-tunnel runtime.
+- Added backend tests for secret-free config retrieval, local-only deletion, preserving logs/libs, stop failure rollback, and API error/success paths. Added Persian operating instructions.
+
+### Validation and boundaries
+
+- CI must pass before this branch is marked ready or merged.
+- Existing live installations are not changed by the feature branch or CI.
+- The delete operation is strictly scoped to the four Manager 2 runtime files and the existing Manager 2 Core unit action.
