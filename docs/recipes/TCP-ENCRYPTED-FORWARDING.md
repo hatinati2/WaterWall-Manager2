@@ -56,14 +56,29 @@ Implemented in this slice:
 3. Fixed graph-shape validation for the exact generated Client and Server chains.
 4. Pair validation: shared encryption settings and matching transport/listener ports.
 5. Secret-length check and log/preview redaction helper.
+6. Canonical partner-package validation and regeneration; modified topology, unknown fields, and non-canonical configurations are rejected.
+7. Local Core configuration application with atomic writes, permission-restricted files, rollback handling, and fixed Start/Stop/Restart controls.
 
-Not implemented or not proven yet:
+### Current runtime evidence
 
-- Extracted JSON Schema validation inside Manager 2.
-- Exact installed-Core capability inspection.
-- Running the exact target Core binary with both generated configs.
-- Service startup, protocol handshake, real application payload, health, rollback, or performance.
-- API, browser Wizard, download flow, or deployment.
+The automated installer smoke test installs the official pinned WaterWall Core v1.6.4 and exercises the Manager 2 panel and its managed Core service. The live roundtrip test then:
+
+- Applies the Server-side configuration through the panel API and starts the installed systemd Core service.
+- Obtains the canonical Client partner package from that same panel API.
+- Starts a second, independent official Core process using the partner configuration.
+- Runs an encrypted TCP application-data roundtrip and verifies the returned payload byte-for-byte.
+- Exercises Start, Restart, and Stop through the Manager 2 API.
+
+Both managed Core execution and the independent client process run under the restricted `waterwall-manager2` service account in the isolated CI environment; the Core process is not run as root for this TCP recipe.
+
+A backend API test also sends the first panel's actual Partner package through the successful `/api/core/import` endpoint using a separate runtime directory for the second panel. That API-level test uses a stubbed service controller; it does not substitute for two separately installed Manager 2 services.
+
+### Not yet proven
+
+- A complete deployment with two separate Manager 2 installations, each running its own systemd Core service, followed by a real Partner package export, transfer, import, and application traffic between those installations.
+- Public-network/VPS reachability, provider firewalls, WAN routing, or long-duration operation.
+- Performance, failover, resource limits under load, and production qualification.
+- A generalized capability/privilege policy for future Recipes that may use privileged ports or packet-level nodes.
 
 ## Source provenance reviewed for version 1.0.0
 
