@@ -4,7 +4,7 @@
 **Repository:** https://github.com/hatinati2/WaterWall-Manager2  
 **Owner:** hatinati2  
 **Status date:** 2026-12-17  
-**Document language:** English for reliable machine interpretation. The initial product UI should be Persian-first and right-to-left unless the owner changes this.
+**Document language:** English for reliable machine interpretation. The product UI, installer, notifications, validation messages and logs must be English-only and left-to-right. Persian is reserved for separate guides under `docs/fa/`.
 
 > **Critical instruction:** Read this whole document before coding. The most important requirement is not merely modular code. The most important requirement is that Manager 2 must be dramatically easier to use than WaterWall-Manager (Manager 1). Manager 1 is the technical reference, not the user-experience template. Do not rebuild its expert-oriented complexity under a new name.
 
@@ -163,7 +163,7 @@ Once a goal is selected, show only the small set of tunnel methods known to impl
 A normal flow should be short and predictable:
 
 **Step 1 — Goal**  
-“What are you trying to achieve?” Use plain Persian (RTL) labels initially unless the owner chooses another default language.
+“What are you trying to achieve?” Use plain English (LTR) labels.
 
 **Step 2 — Servers**  
 Identify the two participating machines using neutral labels such as “Server A” and “Server B”, or user-provided names. Do not hard-code Iran/foreign, country, provider or geographic direction. Ask for addresses only when required. Explain which machine receives incoming traffic and which machine reaches the final local service.
@@ -332,9 +332,9 @@ Manager 2 must offer only known-valid Recipe topologies. New recipes are added i
 
 Do not hard-code Iran versus foreign server, country labels, providers, VPS brands or assumed network direction. The same Recipe should use neutral endpoint roles and user-provided addresses. A Recipe may be direction-specific if WaterWall semantics require it, but the UI must explain the actual data path.
 
-### 4.5 Persian-first UX
+### 4.5 English-only product UX
 
-Given the owner's working language and intended user audience, start with Persian labels and right-to-left layout unless explicitly changed. Keep protocol names as needed but explain them in accessible Persian. Avoid technical English labels scattered across beginner screens.
+All product UI copy must be English and left-to-right. Do not add Persian labels, RTL layout, or a product language selector. Put Persian explanations and tutorials in the separate GitHub documentation area under `docs/fa/`. Protocol names may remain in their official English form.
 
 ### 4.6 No unsupported time-to-complete claim
 
@@ -542,7 +542,7 @@ Goals:
 - design one plain-language end-to-end journey;
 - identify exactly what information the user must enter;
 - decide which fields can be generated automatically;
-- define the Persian-first wording and RTL layout;
+- define clear English wording and LTR layout;
 - list the top novice confusions to prevent.
 
 Deliverables:
