@@ -122,6 +122,8 @@ systemctl is-enabled --quiet waterwall-manager2.service
 [[ "$(stat -c '%a' "$CORE_CONTROL_SOCKET")" == "660" ]]
 [[ "$(stat -c '%G' "$CORE_CONTROL_SOCKET")" == "$ACCOUNT_NAME" ]]
 grep -q "ReadWritePaths=$STATE_DIR/core-runtime" "$CORE_SERVICE_FILE"
+grep -q "SuccessExitStatus=SIGTERM" "$CORE_SERVICE_FILE"
+grep -q "SuccessExitStatus=SIGTERM" "$CORE_CONTROL_SERVICE_FILE"
 systemctl is-active --quiet waterwall-manager2-core-control.service
 ! systemctl is-active --quiet waterwall-manager2-core.service
 [[ "$(stat -c '%a' "$CORE_CONTROL_SOCKET")" == "660" ]]
