@@ -69,6 +69,20 @@ curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/s
 
 The installer does not install operating-system packages, modify firewall rules, open ports, change routes, modify sysctl or network interfaces, or alter existing unrelated WaterWall services. The Core service is not started until the user applies a supported Recipe from the panel.
 
+## In-place updates
+
+For an existing installation created by the supported Manager 2 installer, update each server separately with:
+
+~~~bash
+curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/update.sh | sudo bash
+~~~
+
+The updater validates the existing installation layout, prepares the new source and frontend before switching, builds the replacement Python virtual environment at its final path, then restarts the panel only if it was active before the update. A local health check is required; if it fails, the previous application source and Python environment are restored.
+
+The updater preserves the administrator username/password hash, HTTP port, private URL path, session signing secret, Core binary and manifest, Core runtime files, and systemd service definitions. Existing signed panel sessions remain valid because the session secret is preserved. In-memory Diagnostics are cleared when the panel process restarts. The updater does not update the pinned Core binary, change firewall rules, modify host networking, or restart the Core service.
+
+Run the command once on each server. Do not rerun the initial `scripts/install.sh` command on an existing installation; that installer intentionally refuses to overwrite one. The updater targets the current `main` branch by default. To update a named branch explicitly, set `WATERWALL_MANAGER2_UPDATE_BRANCH` before invoking the script.
+
 ## Normal two-server workflow
 
 1. Install Manager 2 on Server A and Server B using the same installer. Each server gets its own private panel URL and administrator account.
@@ -138,6 +152,6 @@ This proves that the pinned Core binary accepts this Recipe and carries applicat
 - Diagnostic events are held in memory (up to 500) and clear when the API restarts.
 - Reports are user-initiated exports; no automatic remote support upload exists.
 - Manager 2 does not yet deploy a partner package through an SSH Agent.
-- A tested upgrade/uninstall workflow, persistent diagnostic history, multi-user roles and long-duration/performance qualification remain future work.
+- Automated uninstall, backup/restore, persistent diagnostic history, multi-user roles and long-duration/performance qualification remain future work. The in-place application updater is covered by the isolated installer smoke test, but has not yet been run against the owner's VPS installations.
 
 Do not expose a development server publicly. Restrict HTTP panel access to trusted source IPs or a private VPN.
