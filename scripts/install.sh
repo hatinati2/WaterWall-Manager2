@@ -140,7 +140,7 @@ manifest = {
 }
 with open(path, "w", encoding="utf-8") as handle:
     json.dump(manifest, handle, sort_keys=True)
-    handle.write("\\n")
+    handle.write("\n")
 PY
 chown root:"$ACCOUNT_NAME" "$CORE_MANIFEST_TEMP"
 chmod 0640 "$CORE_MANIFEST_TEMP"

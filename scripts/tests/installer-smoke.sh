@@ -21,6 +21,7 @@ readonly INSTALL_LOG="$LOG_DIR/installer-output.log"
 readonly COOKIE_JAR="$LOG_DIR/cookies.txt"
 readonly RESPONSE="$LOG_DIR/response.json"
 password=""
+CURRENT_STAGE="preflight"
 
 command -v script >/dev/null 2>&1 || {
   printf '%s\n' "The util-linux script command is required for the interactive installer smoke test." >&2
@@ -46,9 +47,10 @@ cleanup() {
   local status=$?
   trap - EXIT
   if (( status != 0 )); then
+    printf '[installer-smoke] Failed stage: %s\n' "$CURRENT_STAGE" >&2
     printf '\n[installer-smoke] Installer output (private path redacted):\n' >&2
     if [[ -f "$INSTALL_LOG" ]]; then
-      sed -E -e 's#(Panel URL: http://SERVER_IP:[0-9]+)/[A-Za-z0-9_-]{32,100}/#\\1/[REDACTED]/#g' -e "s#${password:-DUMMY_REDACTION_SENTINEL}#[REDACTED]#g" "$INSTALL_LOG" | tail -n 80 >&2
+      sed -E -e 's#(Panel URL: http://SERVER_IP:[0-9]+)/[A-Za-z0-9_-]{32,100}/#\1/[REDACTED]/#g' -e "s#${password:-DUMMY_REDACTION_SENTINEL}#[REDACTED]#g" "$INSTALL_LOG" | tail -n 80 >&2
     else
       printf '%s\n' "Installer output was not created." >&2
     fi
@@ -70,10 +72,12 @@ password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
 admin_user="ci-admin"
 install_branch="${WATERWALL_MANAGER2_INSTALL_BRANCH:-main}"
 
+CURRENT_STAGE="interactive installer"
 printf '%s\n' "$port" "YES" "$admin_user" "$password" "$password" \
   | script -q -e --echo=never -c "cd '$REPO_ROOT' && WATERWALL_MANAGER2_INSTALL_BRANCH='$install_branch' bash scripts/install.sh" /dev/null \
   >"$INSTALL_LOG"
 
+CURRENT_STAGE="Core binary and manifest validation"
 if grep -Fq -- "$password" "$INSTALL_LOG"; then
   printf '%s\n' "Smoke test unexpectedly exposed its generated administrator password in terminal output." >&2
   exit 1
@@ -95,6 +99,7 @@ PY
 systemctl is-active --quiet waterwall-manager2.service
 systemctl is-enabled --quiet waterwall-manager2.service
 
+CURRENT_STAGE="private panel path parsing"
 # Extract the generated private URL without printing or persisting it outside
 # this mode-0700 temporary directory.
 panel_path="$(python3 - "$INSTALL_LOG" "$port" <<'PY'
@@ -109,6 +114,7 @@ PY
 )"
 base_url="http://127.0.0.1:$port$panel_path"
 
+CURRENT_STAGE="HTTP path routing and public endpoint checks"
 # The root path is not a panel alias. Only the exact installer path works.
 root_status="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:$port/api/health")"
 [[ "$root_status" == "404" ]]
@@ -120,6 +126,9 @@ unauth_status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$b
 [[ "$unauth_status" == "401" ]]
 
 origin="http://127.0.0.1:$port"
+CURRENT_STAGE="authentication and CSRF checks"
+unauth_core_status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$base_url/api/core/status")"
+[[ "$unauth_core_status" == "401" ]]
 login_body="$(printf '{"username":"%s","password":"%s"}' "$admin_user" "$password")"
 login_response="$(curl --fail --silent --show-error \
   --cookie-jar "$COOKIE_JAR" --cookie "$COOKIE_JAR" \
@@ -140,6 +149,7 @@ curl --fail --silent --show-error \
   -H "Origin: $origin" -H "X-CSRF-Token: $csrf_token" -H "Content-Type: application/json" \
   --data "$build_body" "$base_url/api/recipes/tcp.encrypted-forward/build" >"$RESPONSE"
 
+CURRENT_STAGE="recipe generation and diagnostics export"
 python3 - "$RESPONSE" "$base_url" "$COOKIE_JAR" "$origin" <<'PY'
 import json
 import subprocess
@@ -162,6 +172,18 @@ assert secret not in serialized
 assert "203.0.113.10" not in serialized
 assert '"nodes"' not in serialized
 assert bundle["privacy"]["includes_credentials_or_private_keys"] is False
+
+core_status = subprocess.check_output(
+    ["curl", "--fail", "--silent", "--show-error", "--cookie", cookie_jar,
+     "-H", f"Origin: {origin}", f"{base_url}/api/core/status"],
+    text=True,
+)
+core = json.loads(core_status)
+assert core["installed"] is True
+assert core["version"] == "1.6.4"
+assert core["release"] == "v1.6.4"
+assert core["checksum_verified"] is True
+assert core["runtime_state"] == "not_configured"
 PY
 
 printf '%s\n' "Manager 2 installer, path routing, login, CSRF, recipe generation and diagnostics smoke test passed."
