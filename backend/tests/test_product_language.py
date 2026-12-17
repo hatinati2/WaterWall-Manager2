@@ -19,7 +19,7 @@ class ProductLanguageTests(unittest.TestCase):
                 if not path.is_file() or path.suffix not in {".py", ".ts", ".tsx", ".css", ".html", ".d.ts"}:
                     continue
                 text = path.read_text(encoding="utf-8")
-                if any("\\u0600" <= character <= "\\u06FF" for character in text):
+                if any("\u0600" <= character <= "\u06FF" for character in text):
                     forbidden.append(str(path.relative_to(root)))
         self.assertEqual(forbidden, [], f"Persian/Arabic text found in product source: {forbidden}")
 
