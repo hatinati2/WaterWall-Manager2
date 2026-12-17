@@ -241,3 +241,16 @@ def validate_panel_request(request: Request) -> None:
         )
         if (referer_host, referer_port) != (host, host_port):
             raise InvalidOriginHeader("Cross-origin request rejected.")
+
+
+def validate_panel_websocket_request(scope: dict) -> None:
+    """Apply the direct-HTTP panel Host/Origin policy to a WebSocket handshake."""
+    if not isinstance(scope, dict) or scope.get("type") != "websocket":
+        raise InvalidOriginHeader("Invalid WebSocket request.")
+    if str(scope.get("scheme", "")).lower() != "ws":
+        raise InvalidOriginHeader("The panel WebSocket transport must use direct HTTP.")
+    request_scope = dict(scope)
+    request_scope["type"] = "http"
+    request_scope["scheme"] = "http"
+    request_scope["method"] = "GET"
+    validate_panel_request(Request(request_scope))
