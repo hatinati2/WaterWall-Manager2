@@ -23,17 +23,18 @@ Implemented in the branch:
 - English-only, LTR React/Vite panel with administrator login, TCP Wizard, Client/Server JSON download, and Logs & Diagnostics.
 - Single-admin scrypt password hash, signed session, CSRF, Host/Origin checks and bounded in-memory login throttling.
 - Secret-safe structured in-memory diagnostics with sanitized report copy/download.
-- Ubuntu 24.04+ installer selecting a free HTTP port, provisioning a dedicated service account and administrator, generating a random path and creating a hardened systemd service.
+- Ubuntu 24.04+ installer provisioning the panel and pinned official WaterWall Core v1.6.4 in one run (Linux x64/ARM64; official release SHA-256 and executable version verified), selecting a free HTTP port, provisioning a dedicated service account and administrator, generating a random path and creating a hardened systemd panel service.
+- Authenticated Core status API and panel card showing the installed release and architecture.
 - Persian docs section under `docs/fa/`, linked from root README, including Core install guide, Manager 2 panel install guide, TCP Recipe guide, model index and troubleshooting.
 
 Latest verified CI at branch head `b59a368a840c4a6461e6a8137cfbd3428292148d`: 40 backend unit tests passed, frontend build passed, and installer shell syntax passed. Newer changes to README and the product-language guard are triggering a fresh CI run; re-check current branch head and workflow before making further claims.
 
-Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; documentation instructs trusted-source IP allowlisting or private VPN use. The random path is sensitive and access logging is disabled.
+Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; documentation instructs trusted-source IP allowlisting or private VPN use. It installs the official Core v1.6.4 beside the panel, verifies the published release digest and executable version, but does not yet start Core or deploy a tunnel. The random path is sensitive and access logging is disabled.
 
 Not yet implemented/proven:
-- Exact installed-Core capability check and exact-binary configuration acceptance.
-- Actual service startup, handshake, application traffic, health, rollback and performance tests.
-- Remote Agents, automatic server deployment, Core install/lifecycle or any firewall/network changes.
+- Exact generated-config acceptance by the installed Core binary.
+- Core runtime configuration, Core service lifecycle management, actual service startup, handshake, application traffic, health, rollback and performance tests.
+- Remote Agents, automatic remote endpoint deployment or any firewall/network changes.
 - Persistent diagnostics storage or automatic remote report transmission.
 - Manager 2 upgrade/uninstall automation.
 - Operational installation acceptance on a clean production-like Ubuntu VPS.
@@ -124,7 +125,13 @@ All these surfaces use English and an LTR layout. Do not add a language selector
 
 Persian is used in the separate GitHub documentation area under `docs/fa/`. The root README links to that documentation. Every Manager 2 Recipe that becomes available must have a Persian installation/operation guide covering requirements, configuration, deployment steps, tests, troubleshooting and limitations. Do not publish a guide as ready for a model that is not implemented and tested; mark planned models clearly.
 
-## A4. Mandatory panel URL and deployment contract — owner decision (2026-12-17)
+## A4. One-step panel + Core installation — owner decision (2026-12-17)
+
+The owner expects Manager 2 to be easy for ordinary users. Requiring a separate manual WaterWall Core installation is unacceptable friction. On supported Linux architectures, the normal Manager 2 installer must install the panel and the official Core together, verify the release checksum and executable version, and show Core status in the authenticated UI. Do not send users to a separate Core installation guide during normal setup.
+
+The first integrated release pins an official Core release and checksum per supported architecture. A separate manual Core guide may remain as a recovery/advanced reference, but it is not part of the ordinary Manager 2 installation journey. Installing Core must not silently open firewall ports, change routes/sysctl/interfaces, or activate a tunnel. Core runtime configuration and service activation must be explicit, backed by an audited Recipe and validated against the exact installed binary.
+
+## A5. Mandatory panel URL and deployment contract — owner decision (2026-12-17)
 
 The installed panel must always use the direct-IP HTTP URL shape:
 
@@ -142,7 +149,7 @@ Provision one administrator account during installation. Store only a strong pas
 
 The product UI and installer remain English-only. Persian instructions for the URL format, installation, and operations live under `docs/fa/`.
 
-## A4. Simple must not mean unsafe or technically dishonest
+## A6. Simple must not mean unsafe or technically dishonest
 
 A simple UI must never:
 - invent unsupported or invalid WaterWall topologies;
