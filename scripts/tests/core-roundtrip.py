@@ -69,20 +69,38 @@ def api_request(
         with urllib.request.urlopen(request, timeout=25) as response:
             payload = json.loads(response.read())
     except urllib.error.HTTPError as error:
-        # Only print a registered error code; never print a response body or package.
+        # Only print a registered error code or static response category.
         try:
-            payload = json.loads(error.read())
-            issue = (payload.get("errors") or [{}])[0]
+            raw = error.read()
+            payload = json.loads(raw)
+            issue = (payload.get("errors") or [{}])[0] if isinstance(payload, dict) else {}
             code = issue.get("code") if isinstance(issue, dict) else None
+            detail = payload.get("detail") if isinstance(payload, dict) else None
         except (OSError, json.JSONDecodeError, AttributeError):
             code = None
+            detail = None
         safe_codes = {
+            "invalid_host", "invalid_origin", "wildcard_destination", "invalid_port",
+            "unknown_field", "invalid_request", "invalid_generated_graph",
+            "duplicate_node", "invalid_chain_end", "broken_chain", "pair_mismatch",
+            "secret_generation_failed", "salt_generation_failed", "unsupported_recipe",
             "invalid_core_package", "core_control_unavailable", "core_start_failed",
             "core_stop_failed", "core_restart_failed", "core_not_configured",
-            "core_apply_failed", "invalid_request",
+            "core_apply_failed", "unexpected_error",
         }
-        suffix = f", code={code}" if isinstance(code, str) and code in safe_codes else ""
-        fail(f"The local panel API rejected a Core test operation (HTTP {error.code}{suffix}, {path}).")
+        static_details = {
+            "The panel is not provisioned. Run the Manager 2 installer.": "panel_not_provisioned",
+            "Panel authentication is not provisioned.": "panel_auth_not_provisioned",
+            "Panel request security is not configured.": "panel_request_security_unconfigured",
+            "Invalid Host header.": "invalid_host",
+            "Cross-origin request rejected.": "invalid_origin",
+            "CSRF validation failed.": "csrf_failed",
+            "Authentication required.": "authentication_required",
+        }
+        safe_code = code if isinstance(code, str) and code in safe_codes else static_details.get(detail)
+        if safe_code is None:
+            safe_code = f"response_type_{error.headers.get_content_type().replace('/', '_').replace('+', '_')}"
+        fail(f"The local panel API rejected a Core test operation (HTTP {error.code}, {safe_code}, {path}).")
     except (OSError, TimeoutError, json.JSONDecodeError):
         fail(f"Could not complete a local panel API request ({path}).")
     if not isinstance(payload, dict):

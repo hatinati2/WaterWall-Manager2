@@ -52,18 +52,18 @@ cleanup() {
   trap - EXIT
   if (( status != 0 )); then
     printf '[installer-smoke] Failed stage: %s\n' "$CURRENT_STAGE" >&2
-    if systemctl list-unit-files waterwall-manager2-core.service --no-legend 2>/dev/null | grep -q waterwall-manager2-core.service; then
-      printf '[installer-smoke] Core service state (non-sensitive systemd fields):\n' >&2
-      systemctl show waterwall-manager2-core.service \
-        --property=LoadState --property=ActiveState --property=SubState --property=Result \
-        --property=ExecMainCode --property=ExecMainStatus --property=NRestarts >&2 || true
-    fi
-    if systemctl list-unit-files waterwall-manager2-core-control.service --no-legend 2>/dev/null | grep -q waterwall-manager2-core-control.service; then
-      printf '[installer-smoke] Core controller state (non-sensitive systemd fields):\n' >&2
-      systemctl show waterwall-manager2-core-control.service \
-        --property=LoadState --property=ActiveState --property=SubState --property=Result \
-        --property=ExecMainCode --property=ExecMainStatus --property=NRestarts >&2 || true
-    fi
+    printf '[installer-smoke] Core service state (non-sensitive systemd fields):\n' >&2
+    systemctl show waterwall-manager2-core.service \
+      --property=LoadState --property=ActiveState --property=SubState --property=Result \
+      --property=ExecMainCode --property=ExecMainStatus --property=NRestarts >&2 || true
+    printf '[installer-smoke] Core controller state (non-sensitive systemd fields):\n' >&2
+    systemctl show waterwall-manager2-core-control.service \
+      --property=LoadState --property=ActiveState --property=SubState --property=Result \
+      --property=ExecMainCode --property=ExecMainStatus --property=NRestarts >&2 || true
+    printf '[installer-smoke] Core control socket directory and socket permissions:\n' >&2
+    stat -c '%U:%G %a %F' /run/waterwall-manager2 /run/waterwall-manager2/core-control.sock >&2 || true
+    printf '[installer-smoke] Recent controller-only diagnostics:\n' >&2
+    journalctl -u waterwall-manager2-core-control.service -n 20 --no-pager >&2 || true
     printf '\n[installer-smoke] Installer output (private path redacted):\n' >&2
     if [[ -f "$INSTALL_LOG" ]]; then
       sed -E -e 's#(Panel URL: http://SERVER_IP:[0-9]+)/[A-Za-z0-9_-]{32,100}/#\1/[REDACTED]/#g' -e "s#${password:-DUMMY_REDACTION_SENTINEL}#[REDACTED]#g" "$INSTALL_LOG" | tail -n 80 >&2
