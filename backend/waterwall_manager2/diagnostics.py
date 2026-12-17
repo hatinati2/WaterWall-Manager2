@@ -63,6 +63,13 @@ _ALLOWED_ERROR_CODES = frozenset({
     "handshake_failed",
     "traffic_failed",
     "unexpected_error",
+    "wildcard_destination",
+    "unknown_field",
+    "invalid_request",
+    "invalid_generated_graph",
+    "duplicate_node",
+    "invalid_chain_end",
+    "broken_chain",
 })
 
 
