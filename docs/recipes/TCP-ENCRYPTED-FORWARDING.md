@@ -3,7 +3,7 @@
 - **Recipe ID:** `tcp.encrypted-forward`
 - **Recipe version:** `1.0.0`
 - **User goal:** `service.forward.tcp`
-- **Status:** First recipe implementation; static input/graph/pair checks are implemented. Exact installed-Core acceptance and live traffic are not yet tested.
+- **Status:** Implemented with input, topology, pair, and canonical package validation. An isolated CI roundtrip has verified the pinned official Core v1.6.4 and byte-exact encrypted TCP application traffic. A deployment across two independent VPSs remains unverified.
 
 ## User experience
 
@@ -84,7 +84,7 @@ A backend API test also sends the first panel's actual Partner package through t
 
 The following immutable upstream commits were checked for this recipe:
 
-- WaterWall Core: `14113ad791bd6b8a0589b7df63029e9b7bf0bcc2` — source reports project version `1.6.4`. Its build file defines `TcpListener`, `TcpConnector`, `EncryptionClient`, and `EncryptionServer` as enabled by default, while allowing each to be disabled for a custom build. The exact installed build therefore still needs capability verification.
+- WaterWall Core: `14113ad791bd6b8a0589b7df63029e9b7bf0bcc2` — source reports project version `1.6.4`. Its build file defines `TcpListener`, `TcpConnector`, `EncryptionClient`, and `EncryptionServer` as enabled by default, while allowing each to be disabled for a custom build. Manager 2 pins the official v1.6.4 release and verifies its checksum and reported version; the isolated live roundtrip confirms that this pinned binary supports the nodes used by this Recipe. It does not claim that every optional node is enabled in every custom build.
 - WaterWall documentation: `719f346e7f0a695ff6e9236fe20bd5d5a3216ea6` — `Part 3: Config Files and Chains`, `EncryptionClient`, and `EncryptionServer` references.
 - Manager 1 reference branch was inspected at `3339ff11d4ad1bfef4813fe58fbad5842063eff0`, particularly `backend/waterwall_manager/topology_builder.py`, `config_compiler.py`, `pair_validator.py`, and `backend/tests/test_topology_builder.py`. Manager 1 is an engineering reference, not a Manager 2 runtime dependency.
 
