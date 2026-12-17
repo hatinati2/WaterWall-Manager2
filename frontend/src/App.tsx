@@ -559,7 +559,7 @@ function App() {
             <div className="form-section-title">
               <span className="step-number">1</span>
               <div>
-                <h3>Client → Server B: WaterWall transport connector</h3>
+                <h3>Client / remote-transport — TcpConnector</h3>
                 <p>The Client connects to the public address of Server B through its WaterWall transport listener.</p>
               </div>
             </div>
@@ -580,7 +580,7 @@ function App() {
             <div className="form-section-title local-section">
               <span className="step-number">2</span>
               <div>
-                <h3>Server B: WaterWall transport listener</h3>
+                <h3>Server B / remote-entry — TcpListener</h3>
                 <p>This TcpListener accepts the encrypted transport connection from the Client. Its port is also the destination port used by the Client connector.</p>
               </div>
             </div>
@@ -615,7 +615,7 @@ function App() {
             <div className="form-section-title local-section">
               <span className="step-number">3</span>
               <div>
-                <h3>Server B → Final service: TCP connector</h3>
+                <h3>Server B / local-service — TcpConnector</h3>
                 <p>After decrypting the tunnel traffic, Server B connects to the final service at this address and port.</p>
               </div>
             </div>
@@ -650,7 +650,7 @@ function App() {
             <div className="form-section-title local-section">
               <span className="step-number">4</span>
               <div>
-                <h3>Client: User entry listener</h3>
+                <h3>Client / local-entry — TcpListener</h3>
                 <p>This TcpListener accepts connections from users or applications on the Client server.</p>
               </div>
             </div>

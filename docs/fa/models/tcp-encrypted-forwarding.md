@@ -70,27 +70,27 @@ DESTINATION_SERVICE_ADDRESS:DESTINATION_SERVICE_PORT
 
 فرم Manager 2 چهار بخش دارد. نام Node و مسیر تنظیمات زیر همان چیزی است که Recipe در دو فایل config تولید می‌کند. این جدول کمک می‌کند آدرس‌های Bind با مقصدهای Connector اشتباه نشوند.
 
-### ۱. Client → Server B — WaterWall transport connector
+### ۱. Client / `remote-transport` — `TcpConnector`
 
 | فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
 | --- | --- | --- |
 | **Destination server address** | آدرس مقصد اتصال خروجی Client؛ باید از سرور Client قابل‌دسترسی باشد | Client / `remote-transport` / `TcpConnector` / `settings.address` |
 
-### ۲. Server B — WaterWall transport listener
+### ۲. Server B / `remote-entry` — `TcpListener`
 
 | فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
 | --- | --- | --- |
 | **WaterWall listener bind address on Server B** | آدرسی که Listener سمت Server روی آن منتظر اتصال می‌ماند | Server / `remote-entry` / `TcpListener` / `settings.address` |
 | **WaterWall listener port on Server B** | پورت Listener سمت Server؛ پورت مقصد Connector در Client نیز دقیقاً همین مقدار است | Server / `remote-entry` / `TcpListener` / `settings.port` و Client / `remote-transport` / `TcpConnector` / `settings.port` |
 
-### ۳. Server B → Final service — TCP connector
+### ۳. Server B / `local-service` — `TcpConnector`
 
 | فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
 | --- | --- | --- |
 | **Final service address** | آدرس واقعی سرویسی که از دید Server B قابل‌دسترسی است | Server / `local-service` / `TcpConnector` / `settings.address` |
 | **Final service port** | پورت TCP همان سرویس نهایی | Server / `local-service` / `TcpConnector` / `settings.port` |
 
-### ۴. Client — User entry listener
+### ۴. Client / `local-entry` — `TcpListener`
 
 | فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
 | --- | --- | --- |
