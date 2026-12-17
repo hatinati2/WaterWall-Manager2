@@ -14,9 +14,16 @@
 
 # Latest verified implementation snapshot — 2026-12-17
 
-The Manager 2 development branch is `feat/first-tcp-encrypted-forward-recipe`, in Draft PR #1, and is not merged into `main`.
+The first encrypted TCP forwarding vertical slice is merged into `main` by squash merge:
+- Feature PR: [PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1)
+- Merge commit: `b4e9c255374160402b38e9be2ca0c713f457ca3f`
+- The PR-head CI run before merge passed all three jobs: backend tests, frontend build and installer smoke.
 
-Implemented in the branch:
+Additional two-panel integration coverage is being validated in Draft [PR #2](https://github.com/hatinati2/WaterWall-Manager2/pull/2), branch `test/two-manager-authenticated-core-roundtrip`, current branch head `862203bace0ab1419b78f65974571771fa6184e4`.
+- Integration-test code head `c93cbb12a4b275e9d847c32ff0cda164afc36f8b` passed all three CI jobs in [workflow 50122507600](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50122507600).
+- Later README and handoff-only changes are being rechecked by CI workflows [50123066541](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50123066541) and [50123074220](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50123074220).
+
+Implemented in `main`:
 - Fixed allowlisted Recipe registry and `tcp.encrypted-forward` generator for paired Client/Server configs.
 - Strict partner package schema that regenerates and validates the canonical Recipe pair before importing a target side.
 - Goal-first English/LTR panel with role selection, Apply & Start on this server, partner package download/import, Core status and local Start/Stop/Restart controls.
@@ -27,22 +34,23 @@ Implemented in the branch:
 - Secret-safe Logs & Diagnostics with manual sanitized export/copy.
 - Persian documentation under `docs/fa/`, linked from root README.
 
-Latest verified CI at PR head `fb5a7a0643e585b109f766723c2a2bf8b133ce1f`:
-- 59 backend tests passed.
+Latest integration CI evidence:
+- Backend tests passed.
 - Frontend production build passed.
-- Full installer smoke passed, including installation of pinned official Core, authentication, CSRF, private-path routing, diagnostics export and a real isolated two-Core TCP roundtrip.
-- The roundtrip runs two independent official v1.6.4 Core processes on one disposable Ubuntu runner, applies the canonical Recipe pair, transmits binary data through the encrypted TCP chain and verifies byte-for-byte echo. Start, Restart and Stop via the Manager2 API are exercised.
-- Latest fully successful PR-head workflow: [50119650360](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50119650360) at commit `5fe94b5e50e8dd94973810ef1b6aa46a5ff9f970` — backend (60 tests), frontend build, and installer smoke all succeeded.
+- Full Ubuntu installer smoke passed, including the original isolated Core roundtrip and the new two-panel integration. In completed workflow [50122507600](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50122507600), the log explicitly reported: `Two-panel integration passed: separate HTTP processes and sessions, partner import, independent Core processes, encrypted TCP payload, restart/stop controls, and sanitized diagnostics.`
+- The test runs on one disposable Ubuntu runner and uses loopback. Panel A is installed through the real installer and uses its systemd Core service and root-owned socket broker. Panel B is a second independent unprivileged HTTP process with its own random path, admin credentials, session signing secret and runtime directory. It imports the exact partner package via its authenticated API and runs a second official v1.6.4 Core process through a fixed-action test-only process controller. Panel A's session cookie is rejected by Panel B; both Core processes carry a byte-exact payload through the encrypted TCP chain. Panel B restart/stop and sanitized Diagnostics exports are checked.
+- This is not a two-systemd-installation test: Panel B's Core controller is test-only. It is also not a two-VPS/public-WAN/provider-firewall or production test.
 
-Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; restrict the panel port to trusted source IPs or use a private VPN. The random path is sensitive and Uvicorn access logging is disabled.
+Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; restrict the panel port to trusted source IPs or use a private VPN. The random path is sensitive and Uvicorn access logging is disabled. The user explicitly requires direct-IP HTTP and this is not negotiable; do not add mandatory HTTPS/domain/DNS/reverse-proxy dependencies.
 
 Not yet implemented/proven:
 - Automatic SSH/Agent deployment of the partner endpoint. The user transfers the package to the second server and imports it in that server's Manager2 panel.
-- Real two-VPS end-to-end testing over public/provider networks; current successful data-path test is isolated loopback on a single disposable runner.
+- Real two-VPS end-to-end testing over public/provider networks; current successful data-path tests use loopback on a single disposable runner.
+- A second independently installed Manager 2 systemd service in the two-panel CI test. Panel B runs as the dedicated unprivileged service account but has a test-only fixed-action Core process controller.
 - Long-duration health, performance, upgrade/uninstall qualification, persistent Diagnostics, or automatic remote support upload.
 - Any firewall, NAT, route, sysctl, interface or unrelated WaterWall service changes.
 
-Do not conflate Core service startup with real remote-network reachability. CI proves the pinned Core binary accepts this Recipe and carries actual TCP application data in the isolated test. It does not prove a production two-VPS deployment. Do not expose the HTTP panel to untrusted networks. Keep PR #1 unmerged until remote-host acceptance and review are complete.
+Do not conflate Core service startup with real remote-network reachability. CI proves the pinned Core binary accepts this Recipe and carries actual TCP application data in isolated tests. It does not prove a production two-VPS deployment. Do not expose the HTTP panel to untrusted networks. PR #1 is merged; do not claim remote-host acceptance until an isolated two-host network test has actually been run.
 
 # PART A — THE MOST IMPORTANT PRODUCT REQUIREMENT
 
@@ -526,9 +534,9 @@ The following two files were read back successfully from GitHub:
 - README.md
 - docs/PRODUCT-VISION-AND-HANDOFF.md
 
-At the time of this document, the code repository is still a documentation foundation. There is no confirmed Manager 2 backend implementation, frontend implementation, Recipe Engine, API, test suite, or deployable application committed yet.
+This paragraph records the initial repository snapshot before implementation work began. It is historical and is superseded by the latest verified implementation snapshot at the top of this document: the Manager 2 backend, frontend, Recipe Engine, API, tests, installer and documentation are now committed to `main`.
 
-Do not claim otherwise.
+Do not use the historical statement above as the current repository status.
 
 A GitHub repository metadata response still reported size 0 even after the two file commits, but the branch ref and recursive Git tree returned both actual files and their blob SHAs. Treat the confirmed branch ref and tree as evidence of the files existing. If investigating repository status later, re-read the branch and tree.
 
@@ -819,21 +827,19 @@ The owner expects direct progress on the repository when connected. Be clear abo
 
 A future assistant receiving this file should do the following:
 
-1. Read this entire document.
-2. Confirm understanding of the core requirement: Manager 2 must be much easier than Manager 1; hide WaterWall internals from normal users.
-3. Check GitHub access and the latest main branch head. The last known Manager 2 HEAD in this document is 814752769f9cbce81b3d74906998de3d9ab04e63; this is historical and must be rechecked.
-4. Read README.md and docs/PRODUCT-VISION-AND-HANDOFF.md.
-5. Read Manager 1 docs/MASTER-PROJECT-HANDOFF.md and relevant source files, especially topology_builder.py, modular_builder.py, config_compiler.py and their tests.
-6. Check the current official WaterWall Core and WaterWall-Docs revisions relevant to the selected recipe.
-7. Do not start by copying Manager 1's 96-node catalog, Advanced Graph Editor, Agent deployment stack or all existing builders.
-8. Design the first one-screen goal selection and the shortest possible user flow.
-9. Select one proven high-value TCP service forwarding recipe after source audit.
-10. Implement a small vertical slice: user goal → few simple fields → matched Client/Server configurations → clear validation result.
-11. Add backend tests and frontend smoke tests with the implementation.
-12. Commit and read back changes from GitHub.
-13. Do not deploy to any real server without a separate explicit authorization.
+1. Read the latest verified implementation snapshot at the top of this document first; it supersedes older historical notes below.
+2. Recheck the repository's current `main` HEAD, open PRs, and latest CI runs before changing code.
+3. Preserve the non-negotiable product requirements: English-only LTR product surfaces; direct-IP HTTP at `http://SERVER_IP:PORT/PRIVATE_PATH/`; no mandatory HTTPS/domain/DNS/reverse proxy; no automatic firewall or network changes.
+4. Keep Manager 2 beginner-first. Do not expose WaterWall Nodes, raw graphs, JSON, or arbitrary Node combinations in the normal user flow.
+5. Inspect current Manager 2 source and the relevant Manager 1 implementation/tests before implementing a new Recipe or deployment capability.
+6. Verify all protocol-specific assumptions against the exact official WaterWall Core release and official documentation. Never infer Core capabilities or privileges from a different build.
+7. Keep Core privilege requirements recipe-specific. Do not run every Core process as root; grant only the narrow capabilities actually required by an audited Recipe.
+8. Maintain the evidence boundary between configuration generation, validation, exact binary acceptance, systemd startup, handshake, real application traffic, health, rollback and production qualification.
+9. The next major acceptance milestone is a disposable two-host test across independent machines and a controlled network. The current two-panel CI test is loopback-only and Panel B uses a test-only process controller; it is not a two-VPS test.
+10. Do not install software, deploy a tunnel, stop services or change firewall/network settings on a real VPS without separate authorization naming the exact host and operation.
+11. Make small commits, run the complete CI workflow, inspect diffs, and read back changed files and branch heads from GitHub before claiming completion.
 
-The owner should not have to explain again that Manager 1 is too complicated. That is already established product context.
+The owner should not have to explain again that Manager 1 is too complicated, that the panel must be HTTP, or that product UI must be English-only. These decisions are already established.
 
 ---
 
