@@ -11,6 +11,8 @@ umask 077
 readonly INSTALL_ROOT="/opt/waterwall-manager2"
 readonly ENV_DIR="/etc/waterwall-manager2"
 readonly SERVICE_FILE="/etc/systemd/system/waterwall-manager2.service"
+readonly CORE_BINARY="/opt/waterwall-manager2/core/Waterwall"
+readonly CORE_MANIFEST="/opt/waterwall-manager2/core/manifest.json"
 readonly ACCOUNT_NAME="waterwall-manager2"
 readonly STATE_DIR="/var/lib/waterwall-manager2"
 readonly REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -77,7 +79,19 @@ if grep -Fq -- "$password" "$INSTALL_LOG"; then
   exit 1
 fi
 grep -q "Installation completed" "$INSTALL_LOG"
+grep -q "Official WaterWall Core v1.6.4 installed and checksum-verified" "$INSTALL_LOG"
 grep -q "Panel URL: http://SERVER_IP:$port/" "$INSTALL_LOG"
+[[ -x "$CORE_BINARY" && -r "$CORE_MANIFEST" ]]
+"$CORE_BINARY" --version | grep -Fxq "Waterwall version 1.6.4"
+python3 - "$CORE_MANIFEST" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+assert manifest["version"] == "1.6.4"
+assert manifest["release"] == "v1.6.4"
+assert manifest["architecture"] in {"linux-x64", "linux-arm64"}
+assert manifest["checksum_verified"] is True
+assert len(manifest["sha256"]) == 64
+PY
 systemctl is-active --quiet waterwall-manager2.service
 systemctl is-enabled --quiet waterwall-manager2.service
 

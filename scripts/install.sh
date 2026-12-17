@@ -17,6 +17,9 @@ readonly SERVICE_NAME="waterwall-manager2.service"
 readonly SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}"
 readonly ACCOUNT_NAME="waterwall-manager2"
 readonly STATE_DIR="/var/lib/waterwall-manager2"
+readonly CORE_DIR="${INSTALL_ROOT}/core"
+readonly CORE_BINARY="${CORE_DIR}/Waterwall"
+readonly CORE_MANIFEST="${CORE_DIR}/manifest.json"
 
 INSTALL_COMMITTED=0
 INSTALL_ROOT_CREATED=0
@@ -71,7 +74,7 @@ source /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || die "This installer currently supports Ubuntu 24.04 or newer only."
 dpkg --compare-versions "${VERSION_ID:-0}" ge "24.04" || die "Ubuntu 24.04 or newer is required."
 
-for command_name in git python3 node npm systemctl getent useradd userdel groupdel install mkdir rmdir id stat chown chmod runuser curl dpkg seq; do
+for command_name in git python3 node npm systemctl getent useradd userdel groupdel install mkdir rmdir id stat chown chmod runuser curl dpkg seq sha256sum uname; do
   command -v "$command_name" >/dev/null 2>&1 || die "$command_name is required. Install it before running this installer."
 done
 
@@ -95,8 +98,18 @@ git clone --quiet --depth 1 --branch "$REPOSITORY_BRANCH" "$REPOSITORY_URL" "$TE
 source "$TEMP_CLONE/source/scripts/lib/panel-port.sh"
 # shellcheck source=lib/admin-setup.sh
 source "$TEMP_CLONE/source/scripts/lib/admin-setup.sh"
+# shellcheck source=lib/core-install.sh
+source "$TEMP_CLONE/source/scripts/lib/core-install.sh"
 log "Choose the HTTP panel port and administrator credentials."
 wwm2_prompt_panel_install_settings || die "Panel setup was not completed."
+
+wwm2_select_core_asset || die "This server CPU architecture is not supported by the pinned official WaterWall Core release."
+CORE_ARCHIVE="$TEMP_CLONE/$WWM2_CORE_ASSET"
+CORE_STAGED_BINARY="$TEMP_CLONE/Waterwall"
+log "Downloading official WaterWall Core $WWM2_CORE_RELEASE ($WWM2_CORE_ARCH)."
+wwm2_download_core_archive "$CORE_ARCHIVE" || die "Could not verify the official WaterWall Core download."
+wwm2_extract_core_binary "$CORE_ARCHIVE" "$CORE_STAGED_BINARY" || die "Could not extract the official WaterWall Core binary."
+wwm2_verify_core_binary "$CORE_STAGED_BINARY" || die "The downloaded WaterWall Core binary failed its version check."
 
 # Recheck port availability immediately before host changes.
 wwm2_panel_http_port_available "$WWM2_PANEL_HTTP_PORT" || die "The selected panel port is no longer available."
@@ -106,10 +119,34 @@ useradd --system --user-group --create-home --home-dir "$STATE_DIR" --shell /usr
 INSTALL_ACCOUNT_CREATED=1
 chmod 0700 "$STATE_DIR"
 
-log "Installing application files."
+log "Installing application files and the verified WaterWall Core binary."
 install -d -o root -g "$ACCOUNT_NAME" -m 0750 "$INSTALL_ROOT"
 INSTALL_ROOT_CREATED=1
+install -d -o root -g "$ACCOUNT_NAME" -m 0750 "$CORE_DIR"
+install -o root -g "$ACCOUNT_NAME" -m 0750 "$CORE_STAGED_BINARY" "$CORE_BINARY"
+CORE_MANIFEST_TEMP="$(mktemp "$CORE_DIR/.manifest.XXXXXX")"
+python3 - "$CORE_MANIFEST_TEMP" "$WWM2_CORE_VERSION" "$WWM2_CORE_RELEASE" "$WWM2_CORE_ARCH" "$WWM2_CORE_ASSET" "$WWM2_CORE_SHA256" <<'PY'
+import json, sys
+path, version, release, architecture, asset, digest = sys.argv[1:]
+manifest = {
+    "schema_version": 1,
+    "version": version,
+    "release": release,
+    "architecture": architecture,
+    "asset": asset,
+    "sha256": digest,
+    "checksum_verified": True,
+    "runtime_state": "not_configured",
+}
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(manifest, handle, sort_keys=True)
+    handle.write("\\n")
+PY
+chown root:"$ACCOUNT_NAME" "$CORE_MANIFEST_TEMP"
+chmod 0640 "$CORE_MANIFEST_TEMP"
+mv -f -- "$CORE_MANIFEST_TEMP" "$CORE_MANIFEST"
 mv "$TEMP_CLONE/source" "$SOURCE_DIR"
+rm -f -- "$CORE_ARCHIVE" "$CORE_STAGED_BINARY"
 rmdir "$TEMP_CLONE" 2>/dev/null || true
 TEMP_CLONE=""
 
@@ -188,6 +225,7 @@ done
 (( healthy == 1 )) || die "The Manager 2 service did not pass its local health check. Inspect: journalctl -u $SERVICE_NAME -n 100 --no-pager"
 
 INSTALL_COMMITTED=1
+log "Official WaterWall Core $WWM2_CORE_RELEASE installed and checksum-verified."
 log "Installation completed."
 wwm2_print_panel_access
 printf 'Service status: systemctl status %s\n' "$SERVICE_NAME"
