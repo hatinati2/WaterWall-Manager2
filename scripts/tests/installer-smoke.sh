@@ -25,6 +25,7 @@ readonly INSTALL_LOG="$LOG_DIR/installer-output.log"
 readonly COOKIE_JAR="$LOG_DIR/cookies.txt"
 readonly RESPONSE="$LOG_DIR/response.json"
 password=""
+port_holder_pid=""
 CURRENT_STAGE="preflight"
 
 command -v script >/dev/null 2>&1 || {
@@ -50,6 +51,10 @@ done
 cleanup() {
   local status=$?
   trap - EXIT
+  if [[ -n "$port_holder_pid" ]]; then
+    kill "$port_holder_pid" >/dev/null 2>&1 || true
+    wait "$port_holder_pid" 2>/dev/null || true
+  fi
   if (( status != 0 )); then
     printf '[installer-smoke] Failed stage: %s\n' "$CURRENT_STAGE" >&2
     printf '[installer-smoke] Core service state (non-sensitive systemd fields):\n' >&2
@@ -86,15 +91,65 @@ cleanup() {
 }
 trap cleanup EXIT
 
-port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0",0)); print(s.getsockname()[1]); s.close()')"
+# Hold one TCP port open so the installer smoke test proves it rejects a
+# user-selected busy port and asks the user to enter another one.
+python3 - "$LOG_DIR/occupied-port" >/dev/null 2>&1 <<'PY' &
+import socket, sys, time
+listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+listener.bind(("0.0.0.0", 0))
+listener.listen(1)
+with open(sys.argv[1], "w", encoding="ascii") as output:
+    output.write(str(listener.getsockname()[1]))
+while True:
+    time.sleep(3600)
+PY
+port_holder_pid=$!
+for _ in $(seq 1 50); do
+  [[ -s "$LOG_DIR/occupied-port" ]] && break
+  sleep 0.1
+done
+[[ -s "$LOG_DIR/occupied-port" ]] || {
+  printf '%s\n' "Could not reserve a busy TCP port for installer smoke." >&2
+  exit 1
+}
+occupied_port="$(cat "$LOG_DIR/occupied-port")"
+source "$REPO_ROOT/scripts/lib/panel-port.sh"
+port="$(python3 - "$occupied_port" <<'PY'
+import socket, sys
+blocked = int(sys.argv[1])
+for _ in range(200):
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("0.0.0.0", 0))
+    candidate = probe.getsockname()[1]
+    probe.close()
+    if candidate != blocked:
+        print(candidate)
+        break
+else:
+    raise SystemExit("Could not allocate a free candidate panel port.")
+PY
+)"
+wwm2_panel_http_port_available "$port" || {
+  printf '%s\n' "The installer smoke test did not obtain a free panel port." >&2
+  exit 1
+}
 password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
 admin_user="ci-admin"
 install_branch="${WATERWALL_MANAGER2_INSTALL_BRANCH:-main}"
 
-CURRENT_STAGE="interactive installer"
-printf '%s\n' "$port" "YES" "$admin_user" "$password" "$password" \
+CURRENT_STAGE="interactive installer asks for a port and retries blank or occupied choices"
+printf '%s\n' "" "$occupied_port" "$port" "YES" "$admin_user" "$password" "$password" \
   | script -q -e --echo=never -c "cd '$REPO_ROOT' && WATERWALL_MANAGER2_INSTALL_BRANCH='$install_branch' bash scripts/install.sh" /dev/null \
   >"$INSTALL_LOG"
+grep -Fq "Choose HTTP panel TCP port (1024-65535): " "$INSTALL_LOG"
+grep -Fq "A panel port is required. Enter a TCP port between 1024 and 65535." "$INSTALL_LOG"
+grep -Fq "Port $occupied_port is already in use or unavailable. Choose another port." "$INSTALL_LOG"
+prompt_count="$(grep -oF "Choose HTTP panel TCP port (1024-65535): " "$INSTALL_LOG" | wc -l)"
+[[ "$prompt_count" -ge 3 ]] || {
+  printf '%s\n' "Installer did not repeat the panel port question after blank/occupied choices." >&2
+  exit 1
+}
 
 CURRENT_STAGE="Core binary and manifest validation"
 if grep -Fq -- "$password" "$INSTALL_LOG"; then
