@@ -982,3 +982,19 @@ A follow-up feature is being prepared on branch `feat/manage-current-tunnel`, ba
 - The two-host acceptance kit is being added as a bounded TCP echo/probe helper plus English and Persian operator runbooks. The echo service binds only to an explicitly selected loopback address. Probe destination address, destination port, connection count and payload size are explicit operator inputs. The helper does not edit firewall rules, routes, services or Core configurations.
 - The runbook's result is not claimed until an operator actually runs it on two independent disposable hosts and records non-secret evidence. The owner's existing VPS installations are not test targets without separate explicit authorization.
 - Keep the manual Partner package transfer/import flow as the tested procedure. This work does not introduce Agent pairing, automatic remote deployment, firewall management, multi-tunnel support, or any production qualification.
+
+
+---
+
+## Secure server-pairing foundation — 2026-12-18
+
+PR in progress: feat/secure-server-pairing-foundation.
+
+- Introduces a stable local Manager UUID and Ed25519 signing identity stored in a private pairing subdirectory beneath the existing Manager 2 state directory.
+- Adds signed WWM2 invitations bound to the inviter's existing direct-HTTP panel port/private path, advertised address and remote endpoint role.
+- Invitation lifetime is bounded (30-600 seconds; default five minutes). The invitation code is a temporary bearer secret and must be transferred privately.
+- Derives an invitation-specific 32-byte PSK with HKDF-SHA256. The private key remains on its owning Manager. The local SQLite registry stores the invitation token hash and derived PSK, not the token in plaintext.
+- Invitation consumption is an atomic SQLite transaction; concurrent consumers cannot both consume the same invitation.
+- This is only a local cryptographic/persistence foundation. It is not exposed in the normal panel UI and does not create a WebSocket listener, pair two live panels, grant remote deployment permission, deploy a tunnel, or change firewall/network/systemd state.
+- Next increment: implement the exact invitation-bound Noise exchange over a WebSocket route beneath the existing random panel path and current user-selected panel port; then persist the remote public identity/peer profile. The exchange must not add another fixed port or automatically change firewall rules.
+- Evidence requires unit tests for the cryptographic foundation and separate transport/integration tests before describing two installations as paired.
