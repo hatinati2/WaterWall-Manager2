@@ -759,7 +759,7 @@ button:disabled { cursor: wait; opacity: .7; }
 }
 .paired-peer-card {
   display: grid;
-  grid-template-columns: 2fr 0.8fr 0.8fr 1.2fr;
+  grid-template-columns: minmax(0, 2fr) minmax(70px, 0.8fr) minmax(70px, 0.8fr) minmax(120px, 1.2fr) auto;
   align-items: center;
   gap: 12px;
   padding: 12px;
@@ -769,6 +769,12 @@ button:disabled { cursor: wait; opacity: .7; }
 }
 .paired-peer-card > div:first-child {
   min-width: 0;
+}
+.paired-peer-actions {
+  justify-self: end;
+}
+.paired-peer-actions .secondary-button {
+  white-space: nowrap;
 }
 .paired-peer-card code {
   display: block;
