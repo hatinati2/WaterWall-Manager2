@@ -35,6 +35,10 @@ class DiagnosticStoreTests(unittest.TestCase):
             self.store.record("RECIPE_BUILD_FAILED", request_id="Bearer abc123")
         with self.assertRaises(ValueError):
             self.store.record("RECIPE_BUILD_FAILED", stage="password=hunter2")
+        with self.assertRaises(ValueError):
+            self.store.record("RECIPE_BUILD_FAILED", recipe_id="192.0.2.10")
+        with self.assertRaises(ValueError):
+            self.store.record("RECIPE_BUILD_FAILED", error_code="203.0.113.7")
 
     def test_level_filter_and_newest_first_order(self) -> None:
         self.store.record("APP_STARTED")
@@ -54,7 +58,7 @@ class DiagnosticStoreTests(unittest.TestCase):
         store.record("APP_STARTED")
         store.record("RECIPE_BUILD_STARTED")
         store.record("RECIPE_BUILD_SUCCEEDED")
-        self.assertEqual(len(store.list_events(limit=10 if False else 2)), 2)
+        self.assertEqual(len(store.list_events(limit=2)), 2)
         self.assertEqual(store.list_events(limit=2)[-1]["event_code"], "RECIPE_BUILD_STARTED")
         with self.assertRaises(ValueError):
             store.list_events(limit=501)
