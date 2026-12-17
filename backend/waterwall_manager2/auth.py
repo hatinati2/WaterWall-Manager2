@@ -28,7 +28,7 @@ def hash_password(password: str, *, salt: bytes | None = None) -> str:
         raise ValueError("Administrator password is too long.")
     salt = salt or secrets.token_bytes(16)
     digest = hashlib.scrypt(
-        password.encode("utf-8"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P
+        password.encode("utf-8"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P, dklen=32
     )
     return "scrypt${}${}${}${}${}".format(
         _SCRYPT_N,
@@ -54,7 +54,7 @@ def verify_password(password: str, encoded: str | None) -> bool:
         if len(salt) != 16 or len(expected) != 32:
             return False
         actual = hashlib.scrypt(
-            password.encode("utf-8"), salt=salt, n=n_value, r=r_value, p=p_value
+            password.encode("utf-8"), salt=salt, n=n_value, r=r_value, p=p_value, dklen=32
         )
         return hmac.compare_digest(actual, expected)
     except (ValueError, TypeError, UnicodeError):
