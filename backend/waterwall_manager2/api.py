@@ -18,6 +18,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from waterwall_manager2 import auth
 from waterwall_manager2.diagnostics import DiagnosticStore, new_request_id
@@ -250,7 +251,8 @@ async def core_status() -> dict[str, Any]:
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return {"installed": False, **CoreRuntime().status()}
+        runtime_status = await run_in_threadpool(CoreRuntime().status)
+        return {"installed": False, **runtime_status}
 
     digest = manifest.get("sha256") if isinstance(manifest, dict) else None
     if (
@@ -266,13 +268,14 @@ async def core_status() -> dict[str, Any]:
     ):
         return {"installed": False, **CoreRuntime().status()}
 
+    runtime_status = await run_in_threadpool(CoreRuntime().status)
     return {
         "installed": True,
         "version": manifest["version"],
         "release": manifest["release"],
         "architecture": manifest["architecture"],
         "checksum_verified": True,
-        **CoreRuntime().status(),
+        **runtime_status,
     }
 
 
@@ -311,13 +314,27 @@ async def core_apply(request: Request) -> JSONResponse:
             side: result["configs"][side]["config"]
             for side in ("client", "server")
         }
-        applied = CoreRuntime().apply_pair(configs, local_role=local_role)
+        applied = await run_in_threadpool(CoreRuntime().apply_pair, configs, local_role=local_role)
         result["request_id"] = request_id
         result["local_role"] = local_role
         result["peer_package"] = applied["peer_package"]
         result["core"] = applied["status"]
-        result["validation"]["exact_binary_config_acceptance"] = "startup_passed"
-        result["validation"]["service_startup"] = "passed"
+        # A systemd-active process is not proof of a protocol handshake or
+        # real application traffic. Keep those evidence levels distinct.
+        result["validation"]["exact_binary_config_acceptance"] = "not_proven"
+        result["validation"]["service_startup"] = "systemd_active"
+        result["validation"]["protocol_handshake"] = "not_checked"
+        result["validation"]["application_traffic"] = "not_checked"
+        result["runtime_validation_required"] = True
+        result["warnings"].append(
+            "The local Core systemd service is active. Verify a real application connection through both endpoints before treating the tunnel as operational."
+        )
+        diagnostics.record(
+            "CONFIG_ACCEPTANCE_NOT_CHECKED",
+            request_id=request_id,
+            recipe_id="tcp.encrypted-forward",
+            stage="config-acceptance",
+        )
         diagnostics.record(
             "CORE_CONFIGURATION_APPLIED",
             request_id=request_id,
@@ -376,7 +393,7 @@ async def core_import(request: Request) -> JSONResponse:
         body = json.loads(raw or b"{}")
         if not isinstance(body, dict) or set(body) != {"package"}:
             raise ValueError
-        imported = CoreRuntime().import_package(body["package"])
+        imported = await run_in_threadpool(CoreRuntime().import_package, body["package"])
         diagnostics.record(
             "CORE_CONFIGURATION_APPLIED",
             request_id=request_id,
@@ -437,7 +454,7 @@ async def core_action(request: Request) -> JSONResponse:
         if not isinstance(body, dict) or set(body) != {"action"}:
             raise ValueError
         action = body["action"]
-        result = CoreRuntime().perform_action(action)
+        result = await run_in_threadpool(CoreRuntime().perform_action, action)
         event_codes = {
             "start": "CORE_SERVICE_STARTED",
             "stop": "CORE_SERVICE_STOPPED",
@@ -488,7 +505,7 @@ async def core_action(request: Request) -> JSONResponse:
 @app.get("/api/core/peer-package")
 async def core_peer_package() -> JSONResponse:
     """Return the validated configuration package for the other endpoint."""
-    package = CoreRuntime().read_peer_package()
+    package = await run_in_threadpool(CoreRuntime().read_peer_package)
     if package is None:
         return JSONResponse({"detail": "No peer configuration package is available."}, status_code=404)
     return JSONResponse(package)

@@ -249,7 +249,7 @@ LockPersonality=true
 RestrictAddressFamilies=AF_UNIX
 RuntimeDirectory=waterwall-manager2
 RuntimeDirectoryMode=0750
-RuntimeDirectoryPreserve=yes
+RuntimeDirectoryPreserve=no
 ReadWritePaths=/run/waterwall-manager2
 
 [Install]

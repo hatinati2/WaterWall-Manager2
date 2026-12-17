@@ -158,28 +158,46 @@ def make_client_tree(state_root: Path, account: str, package: dict[str, Any]) ->
 
 
 def main() -> None:
-    if len(sys.argv) != 8:
+    if len(sys.argv) != 6:
         fail("The isolated Core roundtrip test received invalid arguments.")
 
-    base_url = sys.argv[1].rstrip("/")
+    session_path = Path(sys.argv[1])
     cookie_path = Path(sys.argv[2])
-    origin = sys.argv[3]
-    csrf = sys.argv[4]
-    account = sys.argv[5]
-    core_binary = Path(sys.argv[6])
-    state_root = Path(sys.argv[7])
+    account = sys.argv[3]
+    core_binary = Path(sys.argv[4])
+    state_root = Path(sys.argv[5])
+    try:
+        session = json.loads(session_path.read_text(encoding="utf-8"))
+        session_path.unlink(missing_ok=True)
+    except (OSError, json.JSONDecodeError):
+        fail("The protected roundtrip session file could not be read.")
+    if not isinstance(session, dict) or set(session) != {"base_url", "origin", "csrf_token"}:
+        fail("The protected roundtrip session file is invalid.")
 
+    base_url = str(session["base_url"]).rstrip("/")
+    origin = str(session["origin"])
+    csrf = str(session["csrf_token"])
     user = pwd.getpwnam(account)
     cookie_header = load_cookie_header(cookie_path)
 
-    client_port = free_port("127.0.0.1")
-    server_port = free_port("0.0.0.0")
-    echo_port = free_port("127.0.0.1")
-    while len({client_port, server_port, echo_port}) != 3:
-        if len({client_port, server_port, echo_port}) < 3:
-            echo_port = free_port("127.0.0.1")
+    used_ports: set[int] = set()
+    def unique_port(bind_host: str) -> int:
+        for _ in range(20):
+            candidate = free_port(bind_host)
+            if candidate not in used_ports:
+                used_ports.add(candidate)
+                return candidate
+        fail("Could not allocate distinct loopback ports for the isolated test.")
+        raise AssertionError("unreachable")
 
-    echo_log_path = Path(tempfile.mkstemp(prefix="wwm2-echo-", dir=state_root)[1])
+    client_port = unique_port("127.0.0.1")
+    server_port = unique_port("0.0.0.0")
+    echo_port = unique_port("127.0.0.1")
+
+    echo_fd, echo_log_name = tempfile.mkstemp(prefix="wwm2-echo-", dir=state_root)
+    os.close(echo_fd)
+    echo_log_path = Path(echo_log_name)
+    os.chmod(echo_log_path, 0o600)
     os.chmod(echo_log_path, 0o600)
     client_log_path: Path | None = None
     echo_process: subprocess.Popen[bytes] | None = None
@@ -291,12 +309,11 @@ def main() -> None:
                 fail("The partner Client Core exited before the local traffic test.")
             try:
                 with socket.create_connection(("127.0.0.1", client_port), timeout=0.5) as connection:
-                    connection.settimeout(12)
+                    connection.settimeout(3)
                     connection.sendall(payload)
-                    connection.shutdown(socket.SHUT_WR)
                     received = bytearray()
-                    while True:
-                        block = connection.recv(8192)
+                    while len(received) < len(payload):
+                        block = connection.recv(min(8192, len(payload) - len(received)))
                         if not block:
                             break
                         received.extend(block)

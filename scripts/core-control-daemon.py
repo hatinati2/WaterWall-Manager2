@@ -79,32 +79,37 @@ def _send(connection: socket.socket, payload: dict[str, Any]) -> None:
 
 
 def _handle(connection: socket.socket, expected_uid: int) -> None:
-    credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    _pid, peer_uid, _peer_gid = struct.unpack("3i", credentials)
-    if peer_uid != expected_uid:
-        _send(connection, {"ok": False, "error_code": "access_denied"})
-        return
-
-    data = bytearray()
-    while len(data) <= MAX_REQUEST_BYTES and b"\n" not in data:
-        chunk = connection.recv(min(256, MAX_REQUEST_BYTES + 1 - len(data)))
-        if not chunk:
-            break
-        data.extend(chunk)
-    if len(data) > MAX_REQUEST_BYTES or b"\n" not in data:
-        _send(connection, {"ok": False, "error_code": "invalid_request"})
-        return
-
+    connection.settimeout(5)
     try:
-        request = json.loads(bytes(data).split(b"\n", 1)[0])
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        _send(connection, {"ok": False, "error_code": "invalid_request"})
-        return
-    if not isinstance(request, dict) or set(request) != {"action"} or not isinstance(request["action"], str):
-        _send(connection, {"ok": False, "error_code": "invalid_request"})
-        return
-    _send(connection, _execute(request["action"]))
+        credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        _pid, peer_uid, _peer_gid = struct.unpack("3i", credentials)
+        if peer_uid != expected_uid:
+            _send(connection, {"ok": False, "error_code": "access_denied"})
+            return
 
+        data = bytearray()
+        while len(data) <= MAX_REQUEST_BYTES and b"\\n" not in data:
+            chunk = connection.recv(min(256, MAX_REQUEST_BYTES + 1 - len(data)))
+            if not chunk:
+                break
+            data.extend(chunk)
+        if len(data) > MAX_REQUEST_BYTES or b"\\n" not in data:
+            _send(connection, {"ok": False, "error_code": "invalid_request"})
+            return
+
+        try:
+            request = json.loads(bytes(data).split(b"\\n", 1)[0])
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            _send(connection, {"ok": False, "error_code": "invalid_request"})
+            return
+        if not isinstance(request, dict) or set(request) != {"action"} or not isinstance(request["action"], str):
+            _send(connection, {"ok": False, "error_code": "invalid_request"})
+            return
+        _send(connection, _execute(request["action"]))
+    except (OSError, TimeoutError):
+        # A local client that opens the socket but never completes a request
+        # must not stall the single fixed-scope controller indefinitely.
+        return
 
 def main() -> None:
     if os.geteuid() != 0:

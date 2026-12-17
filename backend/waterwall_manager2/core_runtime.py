@@ -163,7 +163,7 @@ class CoreRuntime:
         )
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-                connection.settimeout(10)
+                connection.settimeout(45)
                 connection.connect(socket_path)
                 connection.sendall(json.dumps({"action": action}).encode("ascii") + b"\\n")
                 response = bytearray()

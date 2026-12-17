@@ -135,6 +135,9 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(payload["local_role"], "server")
         self.assertEqual(payload["peer_package"]["target_role"], "client")
         self.assertEqual(payload["core"]["runtime_state"], "active")
+        self.assertEqual(payload["validation"]["service_startup"], "systemd_active")
+        self.assertEqual(payload["validation"]["exact_binary_config_acceptance"], "not_proven")
+        self.assertTrue(payload["runtime_validation_required"])
         saved = json.loads((Path(self.runtime_temp.name) / "tunnel.json").read_text(encoding="utf-8"))
         self.assertEqual(saved, payload["configs"]["server"]["config"])
         event_codes = {event["event_code"] for event in self.client.get(BASE_PATH + "/api/logs").json()["events"]}
