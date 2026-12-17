@@ -168,6 +168,81 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.json()["ok"])
 
+    def test_partner_package_imports_through_second_manager_panel(self) -> None:
+        generated = self.client.post(
+            BASE_PATH + "/api/recipes/tcp.encrypted-forward/build",
+            json=self.request_body(),
+        ).json()
+        self.assertTrue(generated["ok"])
+        pair = {
+            side: generated["configs"][side]["config"]
+            for side in ("client", "server")
+        }
+
+        def make_control():
+            state = {"active": False, "enabled": False}
+
+            def control(action: str):
+                if action == "status":
+                    return {
+                        "active_state": "active" if state["active"] else "inactive",
+                        "unit_state": "enabled" if state["enabled"] else "disabled",
+                    }
+                if action in {"start", "restart"}:
+                    state.update(active=True, enabled=True)
+                    return None
+                if action == "stop":
+                    state.update(active=False, enabled=False)
+                    return None
+                raise AssertionError(action)
+
+            return control
+
+        # Panel A applies its local Client side and exports the canonical Server package.
+        first_runtime = CoreRuntime(
+            runtime_dir=Path(self.runtime_temp.name) / "panel-a" / "core-runtime",
+            control_runner=make_control(),
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: first_runtime):
+            applied = self.client.post(
+                BASE_PATH + "/api/core/apply",
+                json=dict(self.request_body(), local_role="client"),
+            )
+        self.assertEqual(applied.status_code, 200)
+        first_payload = applied.json()
+        self.assertTrue(first_payload["ok"])
+        self.assertEqual(first_payload["peer_package"]["target_role"], "server")
+        self.assertEqual(first_payload["core"]["runtime_state"], "active")
+
+        # Panel B has an independent runtime directory and imports through the public API.
+        second_runtime = CoreRuntime(
+            runtime_dir=Path(self.runtime_temp.name) / "panel-b" / "core-runtime",
+            control_runner=make_control(),
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: second_runtime):
+            imported = self.client.post(
+                BASE_PATH + "/api/core/import",
+                json={"package": first_payload["peer_package"]},
+            )
+        self.assertEqual(imported.status_code, 200)
+        second_payload = imported.json()
+        self.assertTrue(second_payload["ok"])
+        self.assertEqual(second_payload["local_role"], "server")
+        self.assertEqual(second_payload["peer_package"]["target_role"], "client")
+        self.assertEqual(second_payload["core"]["runtime_state"], "active")
+
+        saved_server = json.loads(
+            (second_runtime.runtime_dir / "tunnel.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(saved_server, pair["server"])
+        self.assertNotEqual(first_runtime.runtime_dir, second_runtime.runtime_dir)
+        self.assertEqual(first_runtime.status()["role"], "client")
+        self.assertEqual(second_runtime.status()["role"], "server")
+
     def test_core_action_cannot_start_without_an_applied_recipe(self) -> None:
         response = self.client.post(BASE_PATH + "/api/core/action", json={"action": "start"})
         self.assertEqual(response.status_code, 503)
