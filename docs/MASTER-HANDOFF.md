@@ -32,7 +32,7 @@ Latest verified CI at PR head `fb5a7a0643e585b109f766723c2a2bf8b133ce1f`:
 - Frontend production build passed.
 - Full installer smoke passed, including installation of pinned official Core, authentication, CSRF, private-path routing, diagnostics export and a real isolated two-Core TCP roundtrip.
 - The roundtrip runs two independent official v1.6.4 Core processes on one disposable Ubuntu runner, applies the canonical Recipe pair, transmits binary data through the encrypted TCP chain and verifies byte-for-byte echo. Start, Restart and Stop via the Manager2 API are exercised.
-- GitHub Actions run at current branch HEAD `f28003a9e79be296a2a2684d6c1eb474cc9a4b6b`: [50119120092](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50119120092) — backend (60 tests), frontend build, and installer smoke all succeeded.
+- Latest fully successful PR-head workflow: [50119650360](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50119650360) at commit `5fe94b5e50e8dd94973810ef1b6aa46a5ff9f970` — backend (60 tests), frontend build, and installer smoke all succeeded.
 
 Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; restrict the panel port to trusted source IPs or use a private VPN. The random path is sensitive and Uvicorn access logging is disabled.
 
