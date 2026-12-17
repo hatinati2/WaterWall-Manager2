@@ -445,6 +445,8 @@ def main() -> None:
             body={
                 "local_role": "server",
                 "local_port": client_port,
+                "client_listen_address": "127.0.0.1",
+                "server_listen_address": "127.0.0.1",
                 "server_address": "127.0.0.1",
                 "server_port": server_port,
                 "destination_address": "127.0.0.1",
