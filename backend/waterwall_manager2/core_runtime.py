@@ -165,9 +165,9 @@ class CoreRuntime:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
                 connection.settimeout(45)
                 connection.connect(socket_path)
-                connection.sendall(json.dumps({"action": action}).encode("ascii") + b"\\n")
+                connection.sendall(json.dumps({"action": action}).encode("ascii") + b"\n")
                 response = bytearray()
-                while len(response) <= 4096 and b"\\n" not in response:
+                while len(response) <= 4096 and b"\n" not in response:
                     chunk = connection.recv(512)
                     if not chunk:
                         break
@@ -175,10 +175,10 @@ class CoreRuntime:
         except (OSError, TimeoutError):
             raise CoreRuntimeError("core_control_unavailable") from None
 
-        if len(response) > 4096 or b"\\n" not in response:
+        if len(response) > 4096 or b"\n" not in response:
             raise CoreRuntimeError("core_control_unavailable")
         try:
-            payload = json.loads(bytes(response).split(b"\\n", 1)[0])
+            payload = json.loads(bytes(response).split(b"\n", 1)[0])
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise CoreRuntimeError("core_control_unavailable") from None
         if not isinstance(payload, dict) or type(payload.get("ok")) is not bool:

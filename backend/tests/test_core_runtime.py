@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from waterwall_manager2.core_runtime import (
@@ -83,6 +86,41 @@ class CoreRuntimeTests(unittest.TestCase):
             poll_interval=0.001,
         )
         self.pair = build_pair()
+
+    def test_control_socket_uses_real_newline_delimited_json(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            socket_path = str(Path(directory) / "control.sock")
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            server.bind(socket_path)
+            server.listen(1)
+            received: list[bytes] = []
+            server_errors: list[BaseException] = []
+
+            def serve_once() -> None:
+                try:
+                    connection, _ = server.accept()
+                    with connection:
+                        data = connection.recv(1024)
+                        received.append(data)
+                        request = json.loads(data.split(b"\\n", 1)[0])
+                        assert request == {"action": "status"}
+                        connection.sendall(
+                            b'{"ok":true,"active_state":"active","unit_state":"enabled"}\\n'
+                        )
+                except BaseException as exc:
+                    server_errors.append(exc)
+                finally:
+                    server.close()
+
+            worker = threading.Thread(target=serve_once, daemon=True)
+            worker.start()
+            with patch.dict(os.environ, {"WATERWALL_MANAGER2_CORE_CONTROL_SOCKET": socket_path}):
+                result = CoreRuntime._run_control("status")
+            worker.join(timeout=3)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(server_errors, [])
+            self.assertEqual(result, {"active_state": "active", "unit_state": "enabled"})
+            self.assertEqual(received, [b'{"action": "status"}\\n'])
 
     def test_apply_persists_only_the_selected_side_and_starts_core(self) -> None:
         result = self.runtime.apply_pair(self.pair, local_role="client")

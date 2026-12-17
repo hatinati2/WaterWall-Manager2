@@ -88,17 +88,17 @@ def _handle(connection: socket.socket, expected_uid: int) -> None:
             return
 
         data = bytearray()
-        while len(data) <= MAX_REQUEST_BYTES and b"\\n" not in data:
+        while len(data) <= MAX_REQUEST_BYTES and b"\n" not in data:
             chunk = connection.recv(min(256, MAX_REQUEST_BYTES + 1 - len(data)))
             if not chunk:
                 break
             data.extend(chunk)
-        if len(data) > MAX_REQUEST_BYTES or b"\\n" not in data:
+        if len(data) > MAX_REQUEST_BYTES or b"\n" not in data:
             _send(connection, {"ok": False, "error_code": "invalid_request"})
             return
 
         try:
-            request = json.loads(bytes(data).split(b"\\n", 1)[0])
+            request = json.loads(bytes(data).split(b"\n", 1)[0])
         except (json.JSONDecodeError, UnicodeDecodeError):
             _send(connection, {"ok": False, "error_code": "invalid_request"})
             return
