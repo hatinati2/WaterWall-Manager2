@@ -8,7 +8,7 @@
 **Official documentation source repository:** https://github.com/radkesvat/WaterWall-Docs
 **Owner:** hatinati2
 **Status date:** 2026-12-17
-**Language of this document:** English. Keep future project handoffs and technical notes in English unless the owner explicitly requests another language. The end-user product should initially be Persian-first and RTL.
+**Language policy:** Source code, product UI, installer, logs, notifications, validation errors, and generated application text must be English-only and left-to-right. Persian is reserved for user-facing documentation in `docs/fa/`. Keep technical handoffs in English.
 
 ---
 
@@ -81,7 +81,22 @@ Normal users should not need to:
 
 **Complexity belongs inside the engine, not in the user's face.**
 
-## A3. Simple must not mean unsafe or technically dishonest
+## A3. Product language policy — owner decision (2026-12-17)
+
+The owner explicitly requires that **no Persian text appear anywhere in the installed software or product panel**.
+
+This applies to:
+- Panel navigation, labels, buttons, dialogs, tooltips and onboarding.
+- Installer and uninstall/upgrade interfaces.
+- API-returned user-visible messages, validation errors and notifications.
+- Logs, event messages, support reports and generated UI text.
+- Default config explanations and any text shown inside the application.
+
+All these surfaces use English and an LTR layout. Do not add a language selector or Persian localization to the product unless the owner explicitly changes this decision.
+
+Persian is used in the separate GitHub documentation area under `docs/fa/`. The root README links to that documentation. Every Manager 2 Recipe that becomes available must have a Persian installation/operation guide covering requirements, configuration, deployment steps, tests, troubleshooting and limitations. Do not publish a guide as ready for a model that is not implemented and tested; mark planned models clearly.
+
+## A4. Simple must not mean unsafe or technically dishonest
 
 A simple UI must never:
 - invent unsupported or invalid WaterWall topologies;
@@ -548,7 +563,7 @@ Exit criteria:
 ## Phase 3 — First complete beginner-first Wizard
 
 Build a real user-facing flow:
-- Persian-first and RTL initial design;
+- English-only and left-to-right product UI;
 - goal selection;
 - server information;
 - only essential recipe-specific inputs;
@@ -634,7 +649,7 @@ Exit criteria:
 
 - test with genuinely inexperienced users;
 - record successful completion rate, time, confusion, user mistakes and warning comprehension;
-- test browser/mobile layouts and Persian RTL;
+- test browser/mobile layouts and English LTR;
 - test install, upgrade, backup, restore, recovery and uninstall;
 - verify logs, API responses and diagnostics do not leak secrets;
 - publish a precise support/evidence matrix.
