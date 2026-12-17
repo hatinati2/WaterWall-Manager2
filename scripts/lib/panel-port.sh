@@ -48,7 +48,6 @@ PY
 wwm2_prompt_panel_http_port() {
   local value
   local tty_fd
-  local default_value="18766"
 
   if ! exec {tty_fd}<>/dev/tty 2>/dev/null; then
     printf '%s\n' \
@@ -58,14 +57,17 @@ wwm2_prompt_panel_http_port() {
   fi
 
   while true; do
-    printf '%s' "HTTP panel TCP port [$default_value] (unused, 1024-65535): " >&"$tty_fd"
+    printf '%s' "Choose HTTP panel TCP port (1024-65535): " >&"$tty_fd"
     if ! IFS= read -r value <&"$tty_fd"; then
       printf '%s\n' "Could not read the panel port from the terminal." >&2
       exec {tty_fd}>&-
       return 2
     fi
 
-    [[ -n "$value" ]] || value="$default_value"
+    if [[ -z "$value" ]]; then
+      printf '%s\n' "A panel port is required. Enter a TCP port between 1024 and 65535." >&"$tty_fd"
+      continue
+    fi
 
     if ! wwm2_valid_panel_http_port "$value"; then
       printf '%s\n' "Enter a whole TCP port between 1024 and 65535." >&"$tty_fd"
@@ -73,7 +75,7 @@ wwm2_prompt_panel_http_port() {
     fi
 
     if ! wwm2_panel_http_port_available "$value"; then
-      printf '%s\n' "That port is not available on the server. Choose another one." >&"$tty_fd"
+      printf '%s\n' "Port $value is already in use or unavailable. Choose another port." >&"$tty_fd"
       continue
     fi
 
