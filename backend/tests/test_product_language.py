@@ -11,12 +11,13 @@ class ProductLanguageTests(unittest.TestCase):
             root / "backend" / "waterwall_manager2",
             root / "frontend" / "src",
             root / "frontend" / "index.html",
+            root / "scripts",
         )
         forbidden = []
         for scan_root in scan_roots:
             files = [scan_root] if scan_root.is_file() else scan_root.rglob("*")
             for path in files:
-                if not path.is_file() or path.suffix not in {".py", ".ts", ".tsx", ".css", ".html", ".d.ts"}:
+                if not path.is_file() or path.suffix not in {".py", ".ts", ".tsx", ".css", ".html", ".d.ts", ".sh"}:
                     continue
                 text = path.read_text(encoding="utf-8")
                 if any("\u0600" <= character <= "\u06FF" for character in text):
