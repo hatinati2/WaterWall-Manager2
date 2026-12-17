@@ -128,10 +128,18 @@ class PairingNoiseExchangeTests(unittest.TestCase):
 
         return asyncio.run(run_exchange())
 
-    def test_noise_exchange_registers_the_same_verified_peer_on_both_managers(self) -> None:
+    def test_noise_exchange_registers_the_opposite_verified_peer_on_both_managers(self) -> None:
         server_peer, client_peer, response = self.exchange()
-        self.assertEqual(server_peer.manager_id, client_peer.manager_id)
-        self.assertEqual(server_peer.manager_id, self.decoded.invitation["manager_id"])
+        inviter_identity = get_pairing_identity(self.inviter_state)
+        joiner_identity = get_pairing_identity(self.joiner_state)
+        # Each local database stores the other installation's identity.
+        self.assertEqual(server_peer.manager_id, joiner_identity.manager_id)
+        self.assertEqual(server_peer.public_key, joiner_identity.public_key)
+        self.assertEqual(server_peer.fingerprint, joiner_identity.fingerprint)
+        self.assertEqual(client_peer.manager_id, inviter_identity.manager_id)
+        self.assertEqual(client_peer.public_key, inviter_identity.public_key)
+        self.assertEqual(client_peer.fingerprint, inviter_identity.fingerprint)
+        self.assertEqual(inviter_identity.manager_id, self.decoded.invitation["manager_id"])
         self.assertEqual(server_peer.local_role, "client")
         self.assertEqual(server_peer.peer_role, "server")
         self.assertEqual(client_peer.local_role, "server")
