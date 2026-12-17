@@ -706,7 +706,7 @@ class PairingRegistry:
                 connection.execute("BEGIN IMMEDIATE")
                 peer = self._store_peer(
                     connection,
-                    manager_id=manager_id,
+                    manager_id=peer_manager_id,
                     public_key=public_key,
                     fingerprint=fingerprint,
                     local_role=local_role,
@@ -727,7 +727,8 @@ class PairingRegistry:
         self,
         invitation_id: str,
         *,
-        manager_id: str,
+        inviter_manager_id: str,
+        peer_manager_id: str,
         public_key: str,
         fingerprint: str,
         local_role: str,
@@ -757,7 +758,7 @@ class PairingRegistry:
                         "The pairing invitation is unavailable or has expired."
                     )
                 if (
-                    str(row["manager_id"]) != manager_id
+                    str(row["manager_id"]) != inviter_manager_id
                     or str(row["remote_role"]) != peer_role
                     or local_role != ("server" if peer_role == "client" else "client")
                 ):

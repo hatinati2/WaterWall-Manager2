@@ -15,8 +15,10 @@ from waterwall_manager2.pairing import (
     PairingFoundationError,
     create_pairing_invitation,
     decode_pairing_invitation_code,
+    _canonical_json,
     get_pairing_peers,
     load_pending_pairing_credentials,
+    get_pairing_identity,
     register_pairing_peer,
 )
 from waterwall_manager2.pairing_transport import (
@@ -98,9 +100,7 @@ class PairingNoiseExchangeTests(unittest.TestCase):
             )
             if tamper_request:
                 request["request"]["assigned_role"] = "client"
-            await incoming.put(noise.encrypt(
-                __import__("waterwall_manager2.pairing").pairing._canonical_json(request)
-            ))
+            await incoming.put(noise.encrypt(_canonical_json(request)))
             if tamper_request:
                 with self.assertRaises(PairingTransportError):
                     await asyncio.wait_for(server_task, timeout=3)
@@ -230,9 +230,7 @@ class PairingWebSocketApiTests(unittest.TestCase):
             second_message = websocket.receive_bytes()
             noise.read_message(second_message)
             self.assertTrue(noise.handshake_finished)
-            websocket.send_bytes(noise.encrypt(
-                __import__("waterwall_manager2.pairing").pairing._canonical_json(request)
-            ))
+            websocket.send_bytes(noise.encrypt(_canonical_json(request)))
             encrypted_response = websocket.receive_bytes()
             response = _decode_json(noise.decrypt(encrypted_response))
 

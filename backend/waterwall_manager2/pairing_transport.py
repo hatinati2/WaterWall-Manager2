@@ -404,7 +404,8 @@ async def serve_pairing_session(
     )
     PairingRegistry(state_directory).complete_invitation_and_register_peer(
         invitation_id_text,
-        manager_id=verified_request["manager_id"],
+        inviter_manager_id=credentials.manager_id,
+        peer_manager_id=verified_request["manager_id"],
         public_key=verified_request["public_key"],
         fingerprint=verified_request["fingerprint"],
         local_role=local_role,
