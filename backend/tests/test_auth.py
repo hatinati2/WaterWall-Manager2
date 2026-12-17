@@ -94,9 +94,11 @@ class PanelLoginApiTests(unittest.TestCase):
         without_csrf = self.client.post(
             self.base_path + "/api/recipes/tcp.encrypted-forward/build",
             json={
-                "local_port": 1080,
+                "local_port": 25001,
+                "client_listen_address": "127.0.0.1",
+                "server_listen_address": "127.0.0.1",
                 "server_address": "203.0.113.10",
-                "server_port": 9443,
+                "server_port": 25002,
                 "destination_address": "127.0.0.1",
                 "destination_port": 22,
             },
@@ -107,9 +109,11 @@ class PanelLoginApiTests(unittest.TestCase):
             self.base_path + "/api/recipes/tcp.encrypted-forward/build",
             headers={"X-CSRF-Token": csrf},
             json={
-                "local_port": 1080,
+                "local_port": 25001,
+                "client_listen_address": "127.0.0.1",
+                "server_listen_address": "127.0.0.1",
                 "server_address": "203.0.113.10",
-                "server_port": 9443,
+                "server_port": 25002,
                 "destination_address": "127.0.0.1",
                 "destination_port": 22,
             },
