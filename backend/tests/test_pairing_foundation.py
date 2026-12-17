@@ -49,12 +49,12 @@ class PairingFoundationTests(unittest.TestCase):
     def test_signed_invitation_roundtrip_and_persistent_local_identity(self) -> None:
         invite = self.create_invite()
         decoded = decode_pairing_invitation_code(invite.code, now_epoch=NOW)
-        self.assertEqual(decoded["invitation"]["manager_id"], invite.manager_id)
-        self.assertEqual(decoded["invitation"]["remote_role"], "server")
-        self.assertEqual(decoded["invitation"]["endpoint"]["host"], "panel.example.test")
-        self.assertEqual(decoded["fingerprint"], invite.fingerprint)
+        self.assertEqual(decoded.invitation["manager_id"], invite.manager_id)
+        self.assertEqual(decoded.invitation["remote_role"], "server")
+        self.assertEqual(decoded.invitation["endpoint"]["host"], "panel.example.test")
+        self.assertEqual(decoded.fingerprint, invite.fingerprint)
         self.assertEqual(
-            decoded["psk"],
+            decoded.psk,
             load_pending_pairing_credentials(
                 self.state, invite.invitation_id, now_epoch=NOW
             ).psk,
@@ -73,7 +73,13 @@ class PairingFoundationTests(unittest.TestCase):
         decoded = decode_pairing_invitation_code(invite.code, now_epoch=NOW)
         self.assertNotIn("PRIVATE KEY", invite.code)
         self.assertNotIn("-----BEGIN", invite.code)
-        token = decoded["token"]
+        encoded = invite.code.split(".", 1)[1]
+        code_document = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        token_text = code_document["invitation"]["token"]
+        token = base64.urlsafe_b64decode(token_text + "=" * (-len(token_text) % 4))
+        self.assertNotIn("token", decoded.invitation)
+        self.assertNotIn(decoded.psk.hex(), repr(decoded))
+        self.assertNotIn(invite.code, repr(invite))
         with sqlite3.connect(self.state / "pairing" / "invitations.sqlite3") as connection:
             row = connection.execute(
                 "SELECT token_sha256, psk FROM pairing_invitations WHERE invitation_id = ?",

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from contextlib import contextmanager
+from collections.abc import Iterator
 import hmac
 import ipaddress
 import json
@@ -19,7 +21,7 @@ import sqlite3
 import stat
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +76,7 @@ class PairingCredentials:
 
     manager_id: str
     remote_role: str
-    psk: bytes
+    psk: bytes = field(repr=False)
     expires_at: int
 
 
@@ -82,13 +84,23 @@ class PairingCredentials:
 class PairingInvitation:
     """A signed invitation code. The code is a temporary bearer secret."""
 
-    code: str
+    code: str = field(repr=False)
     manager_id: str
     invitation_id: str
     remote_role: str
     endpoint: dict[str, Any]
     created_at: int
     expires_at: int
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class DecodedPairingInvitation:
+    """Validated public invitation metadata and an internal one-time PSK."""
+
+    invitation: dict[str, Any]
+    psk: bytes = field(repr=False)
+    invitation_id_raw: bytes = field(repr=False)
     fingerprint: str
 
 
@@ -447,18 +459,22 @@ class PairingRegistry:
         except sqlite3.Error:
             raise PairingFoundationError("The pairing registry could not be initialized.") from None
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(
             self.path,
             timeout=5.0,
             isolation_level=None,
         )
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA busy_timeout = 5000")
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute("PRAGMA trusted_schema = OFF")
-        connection.execute("PRAGMA journal_mode = DELETE")
-        return connection
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA busy_timeout = 5000")
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA trusted_schema = OFF")
+            connection.execute("PRAGMA journal_mode = DELETE")
+            yield connection
+        finally:
+            connection.close()
 
     def issue(
         self,
@@ -669,7 +685,7 @@ def decode_pairing_invitation_code(
     *,
     now_epoch: int | None = None,
 ) -> dict[str, Any]:
-    """Authenticate and validate a signed WWM2 invitation before network use."""
+    """Authenticate an invitation before network use; omit the bearer token from returned metadata."""
     now = int(time.time()) if now_epoch is None else now_epoch
     if isinstance(now, bool) or not isinstance(now, int) or now < 0:
         raise PairingFoundationError("The pairing clock value is invalid.")
@@ -755,19 +771,23 @@ def decode_pairing_invitation_code(
     # Derive the PSK locally for the eventual Noise exchange. Do not expose it
     # through the panel API or add it to logs/diagnostics.
     psk = _derive_pairing_psk(token, invitation_id_raw, manager_id)
-    return {
-        "invitation": {
-            **invitation,
+    public_invitation = {
+        key: value for key, value in invitation.items() if key != "token"
+    }
+    public_invitation.update(
+        {
             "endpoint": endpoint,
             "remote_role": remote_role,
             "created_at": created_at,
             "expires_at": expires_at,
-        },
-        "token": token,
-        "psk": psk,
-        "invitation_id_raw": invitation_id_raw,
-        "fingerprint": fingerprint,
-    }
+        }
+    )
+    return DecodedPairingInvitation(
+        invitation=public_invitation,
+        psk=psk,
+        invitation_id_raw=invitation_id_raw,
+        fingerprint=fingerprint,
+    )
 
 
 def load_pending_pairing_credentials(
