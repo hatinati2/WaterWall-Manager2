@@ -176,6 +176,26 @@ class TcpEncryptedForwardRecipeTests(unittest.TestCase):
         self.assertEqual(redacted["nodes"][1]["settings"]["password"], "[REDACTED]")
         self.assertEqual(client["nodes"][1]["settings"]["password"], "A" * 32)
 
+    def test_recursive_redaction_removes_nested_credentials_and_salt(self) -> None:
+        source = {
+            "nodes": [{
+                "type": "WireGuardClient",
+                "settings": {
+                    "private-key": "private-key-marker",
+                    "preshared_key": "psk-marker",
+                    "api_token": "api-token-marker",
+                    "salt": "salt-marker",
+                    "port": 443,
+                },
+            }],
+        }
+        redacted = redact_config(source)
+        serialized = str(redacted)
+        for marker in ("private-key-marker", "psk-marker", "api-token-marker", "salt-marker"):
+            self.assertNotIn(marker, serialized)
+        self.assertIn("443", serialized)
+        self.assertEqual(source["nodes"][0]["settings"]["private-key"], "private-key-marker")
+
     def test_registry_is_static_and_maps_goal_to_only_approved_recipe(self) -> None:
         self.assertEqual(resolve_goal(GOAL_ID), (RECIPE_ID,))
         self.assertEqual(resolve_goal("arbitrary.goal"), ())
