@@ -12,6 +12,34 @@
 
 ---
 
+# Latest verified implementation snapshot — 2026-12-17
+
+The first end-to-end Manager 2 development slice is on branch `feat/first-tcp-encrypted-forward-recipe`, in Draft PR #1, and is not merged into `main`.
+
+Implemented in the branch:
+- Fixed allowlisted Recipe registry and `tcp.encrypted-forward` generator for paired Client/Server configs.
+- Input, fixed-topology, pair checks and recursive secret redaction.
+- FastAPI API served under the installer-generated secret path.
+- English-only, LTR React/Vite panel with administrator login, TCP Wizard, Client/Server JSON download, and Logs & Diagnostics.
+- Single-admin scrypt password hash, signed session, CSRF, Host/Origin checks and bounded in-memory login throttling.
+- Secret-safe structured in-memory diagnostics with sanitized report copy/download.
+- Ubuntu 24.04+ installer selecting a free HTTP port, provisioning a dedicated service account and administrator, generating a random path and creating a hardened systemd service.
+- Persian docs section under `docs/fa/`, linked from root README, including Core install guide, Manager 2 panel install guide, TCP Recipe guide, model index and troubleshooting.
+
+Latest verified CI at branch head `b59a368a840c4a6461e6a8137cfbd3428292148d`: 40 backend unit tests passed, frontend build passed, and installer shell syntax passed. Newer changes to README and the product-language guard are triggering a fresh CI run; re-check current branch head and workflow before making further claims.
+
+Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; documentation instructs trusted-source IP allowlisting or private VPN use. The random path is sensitive and access logging is disabled.
+
+Not yet implemented/proven:
+- Exact installed-Core capability check and exact-binary configuration acceptance.
+- Actual service startup, handshake, application traffic, health, rollback and performance tests.
+- Remote Agents, automatic server deployment, Core install/lifecycle or any firewall/network changes.
+- Persistent diagnostics storage or automatic remote report transmission.
+- Manager 2 upgrade/uninstall automation.
+- Operational installation acceptance on a clean production-like Ubuntu VPS.
+
+Do not state that the current generated configs establish a live tunnel. Do not expose the HTTP panel to untrusted networks. Keep PR #1 unmerged until review and required acceptance are complete.
+
 # PART A — THE MOST IMPORTANT PRODUCT REQUIREMENT
 
 ## A1. The owner does not want another professional-only panel
