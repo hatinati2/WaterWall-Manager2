@@ -20,7 +20,7 @@ class TcpEncryptedForwardRecipeTests(unittest.TestCase):
             "server_address": "203.0.113.44",
             "server_port": 25002,
             "destination_address": "127.0.0.1",
-            "destination_port": 443,
+            "destination_port": 25001,
         }
 
     @staticmethod
