@@ -223,7 +223,10 @@ assert core["installed"] is True
 assert core["version"] == "1.6.4"
 assert core["release"] == "v1.6.4"
 assert core["checksum_verified"] is True
-assert core["runtime_state"] == "not_configured"
+assert core["configured"] is True
+assert core["runtime_state"] == "stopped"
+assert core["role"] == "server"
+assert core["service_state"] == "inactive"
 PY
 
 printf '%s\n' "Manager 2 installer, path routing, login, CSRF, recipe generation and diagnostics smoke test passed."
