@@ -30,6 +30,20 @@ The official Core and documentation define what WaterWall can do. Manager 2 must
 5. **Be honest about evidence.** Static validation, exact Core-build support, service startup, protocol handshake, real traffic, and production readiness are different things.
 6. **Protect existing systems.** Never take over unrelated WaterWall installations or change live systems without explicit authorization.
 
-## Current repository status
+## Current implementation status
 
-The current main branch contains the initial documentation foundation. It is not yet a working Manager application. Backend, frontend, Recipe Engine, APIs, automated tests, installation and deployment must be marked implemented only after code and tests exist in this repository.
+The first implementation slice is available on the `feat/first-tcp-encrypted-forward-recipe` branch:
+
+- A fixed, allowlisted Recipe registry.
+- A pure Python generator for a paired, encrypted TCP forwarding Client/Server config.
+- Input, fixed-topology and endpoint-pair validation.
+- Automatic shared-secret generation and config redaction for logs/previews.
+- A 13-test standard-library unit suite.
+
+Run the tests from the repository root:
+
+```bash
+PYTHONPATH=backend python -m unittest discover -s backend/tests -v
+```
+
+This is **not yet a complete Manager application**. There is no HTTP API, browser Wizard, download experience, extracted Manager 2 JSON Schema validation, installed-Core capability probe, exact-binary config acceptance, runtime handshake test, or deployment workflow. The first recipe generates configs in memory only and never contacts or changes a server.
