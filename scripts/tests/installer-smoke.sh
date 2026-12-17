@@ -52,6 +52,18 @@ cleanup() {
   trap - EXIT
   if (( status != 0 )); then
     printf '[installer-smoke] Failed stage: %s\n' "$CURRENT_STAGE" >&2
+    if systemctl list-unit-files waterwall-manager2-core.service --no-legend 2>/dev/null | grep -q waterwall-manager2-core.service; then
+      printf '[installer-smoke] Core service state (non-sensitive systemd fields):\n' >&2
+      systemctl show waterwall-manager2-core.service \
+        --property=LoadState --property=ActiveState --property=SubState --property=Result \
+        --property=ExecMainCode --property=ExecMainStatus --property=NRestarts >&2 || true
+    fi
+    if systemctl list-unit-files waterwall-manager2-core-control.service --no-legend 2>/dev/null | grep -q waterwall-manager2-core-control.service; then
+      printf '[installer-smoke] Core controller state (non-sensitive systemd fields):\n' >&2
+      systemctl show waterwall-manager2-core-control.service \
+        --property=LoadState --property=ActiveState --property=SubState --property=Result \
+        --property=ExecMainCode --property=ExecMainStatus --property=NRestarts >&2 || true
+    fi
     printf '\n[installer-smoke] Installer output (private path redacted):\n' >&2
     if [[ -f "$INSTALL_LOG" ]]; then
       sed -E -e 's#(Panel URL: http://SERVER_IP:[0-9]+)/[A-Za-z0-9_-]{32,100}/#\1/[REDACTED]/#g' -e "s#${password:-DUMMY_REDACTION_SENTINEL}#[REDACTED]#g" "$INSTALL_LOG" | tail -n 80 >&2

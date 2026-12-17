@@ -69,8 +69,20 @@ def api_request(
         with urllib.request.urlopen(request, timeout=25) as response:
             payload = json.loads(response.read())
     except urllib.error.HTTPError as error:
-        # Never print a response body: partner packages contain shared secrets.
-        fail(f"The local panel API rejected a Core test operation (HTTP {error.code}, {path}).")
+        # Only print a registered error code; never print a response body or package.
+        try:
+            payload = json.loads(error.read())
+            issue = (payload.get("errors") or [{}])[0]
+            code = issue.get("code") if isinstance(issue, dict) else None
+        except (OSError, json.JSONDecodeError, AttributeError):
+            code = None
+        safe_codes = {
+            "invalid_core_package", "core_control_unavailable", "core_start_failed",
+            "core_stop_failed", "core_restart_failed", "core_not_configured",
+            "core_apply_failed", "invalid_request",
+        }
+        suffix = f", code={code}" if isinstance(code, str) and code in safe_codes else ""
+        fail(f"The local panel API rejected a Core test operation (HTTP {error.code}{suffix}, {path}).")
     except (OSError, TimeoutError, json.JSONDecodeError):
         fail(f"Could not complete a local panel API request ({path}).")
     if not isinstance(payload, dict):
