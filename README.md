@@ -39,17 +39,32 @@ The official Core and documentation define what WaterWall can do. Manager 2 must
 
 ## Current implementation status
 
-The active development branch now contains an initial vertical slice:
+The active development branch now contains a first working vertical slice:
 
-- A fixed, allowlisted encrypted TCP forwarding Recipe with paired Client/Server config generation.
-- Input, fixed-topology, and pair checks plus recursive secret redaction.
-- A local-only FastAPI API for recipe generation and diagnostics.
-- An English-only React/Vite preview panel with a simple tunnel Wizard and a **Logs & Diagnostics** section.
-- A bounded, structured, secret-safe in-memory diagnostic event store.
-- Sanitized report export and copy actions for user-controlled sharing.
-- Backend unit tests and a frontend production build in GitHub Actions.
-- Persian installation and operating guides under `docs/fa/`.
+- A fixed, allowlisted encrypted TCP forwarding Recipe that generates a matched Client and Server configuration pair.
+- Input, fixed-topology, and pair checks, plus recursive secret redaction.
+- A FastAPI panel API mounted beneath a single installer-generated private URL path.
+- An English-only, left-to-right React/Vite panel with administrator login, a beginner Wizard, and a **Logs & Diagnostics** section.
+- A bounded, structured, secret-safe diagnostic event store with severity filters and sanitized report copy/download.
+- An Ubuntu 24.04+ installer that selects a free HTTP port, provisions one administrator, generates the private URL path, builds the panel, and creates a restricted systemd service.
+- Persian installation and operating guides under `docs/fa/`, linked above from this README.
 
-See [Local Development](docs/DEVELOPMENT.md) for running the preview.
+**Required panel URL:**
 
-This is still a development preview, not a production-ready Manager. The API is loopback-only and must not be exposed publicly. There is no installer, authentication, persistent diagnostics storage, remote Agent, live server deployment, exact installed-Core capability check, exact-binary config acceptance, runtime handshake test, or production rollback workflow. The Recipe generates config in memory and does not contact or change a server.
+```text
+http://SERVER_IP:PORT/PRIVATE_PATH/
+```
+
+No domain or DNS record is required. The installer prints the actual address and administrator username at the end of installation. Keep the generated path private.
+
+The latest GitHub Actions run passed **40 backend tests**, the frontend production build, and the installer shell syntax check. See [CI run](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50082554579).
+
+See [Local Development and Panel Deployment](docs/DEVELOPMENT.md) for running the development preview and installing the current panel branch.
+
+### Important limitations
+
+This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules or install/manage the official WaterWall Core.
+
+The current Recipe generates two configurations in memory and lets the user download them. It does not install them on VPSs or start a tunnel. Exact installed-Core capability checks, exact-binary configuration acceptance, real service startup, protocol handshake, application traffic, health, rollback and performance have not been tested.
+
+Diagnostics are in-memory and cleared when the API restarts. Support reports are copied or downloaded by the user; no automatic remote support upload exists. Installer upgrade/uninstall automation, persistent logs, Agents and live deployment remain future work.
