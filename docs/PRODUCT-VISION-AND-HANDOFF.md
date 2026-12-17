@@ -763,3 +763,10 @@ Then:
 The installed panel URL must be `http://SERVER_IP:PORT/PRIVATE_PATH/`. This is mandatory: direct IP access, an explicitly selected free TCP port, a random installer-generated URL path, no mandatory domain/DNS, and no HTTPS requirement. The API, UI assets and downloads must all be mounted beneath this exact prefix. The private path must not appear in HTTP access logs.
 
 The installer must provision a single administrator, a strong password hash, a high-entropy Session signing secret, and a private environment file. Use Session cookies and CSRF checks. HTTP does not encrypt credentials or cookies; require a clear installer warning and document source-IP firewall allowlisting or trusted VPN use. Do not open firewall rules automatically.
+
+
+## Implementation snapshot — 2026-12-17
+
+The current development branch contains the first encrypted TCP forwarding Recipe, an English-only LTR panel with a beginner Wizard and Logs & Diagnostics, a path-mounted single-admin HTTP API, and an Ubuntu 24.04+ installer. Persian guides live under `docs/fa/`. See the root README and `docs/DEVELOPMENT.md` for current branch details. The current Draft PR is not merged.
+
+The current CI at the last verified branch head passed 40 backend tests, the frontend build and installer shell syntax. Recheck CI after the next commit. No exact installed-Core acceptance or live two-host tunnel traffic test has been completed. The panel installer does not install WaterWall Core or deploy tunnels; the first Recipe only generates two in-memory configs and downloads them.
