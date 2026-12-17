@@ -4,6 +4,7 @@
 
 ## شروع کار
 
+- [نصب پنل Manager 2 و دسترسی با IP:PORT/PATH](manager2-installation.md)
 - [نصب و راه‌اندازی WaterWall Core روی Linux VPS](installation.md)
 - [فهرست مدل‌ها و وضعیت پشتیبانی آن‌ها](models/README.md)
 - [عیب‌یابی و آماده‌سازی گزارش مشکل](troubleshooting.md)
