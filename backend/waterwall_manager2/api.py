@@ -7,6 +7,8 @@ firewall. The secret URL path is defense-in-depth, not a replacement for login.
 """
 from __future__ import annotations
 
+import asyncio
+import hmac
 import ipaddress
 import json
 import os
@@ -16,12 +18,27 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from waterwall_manager2 import auth
 from waterwall_manager2.diagnostics import DiagnosticStore, new_request_id
+from waterwall_manager2.pairing import (
+    DEFAULT_INVITATION_TTL_SECONDS,
+    PairingFoundationError,
+    create_pairing_invitation,
+    decode_pairing_invitation_code,
+    get_pairing_peers,
+)
+from waterwall_manager2.pairing_transport import (
+    MAX_NOISE_MESSAGE_BYTES,
+    NOISE_PREFACE,
+    NOISE_SUBPROTOCOL,
+    PairingTransportError,
+    connect_pairing_invitation,
+    serve_pairing_session,
+)
 from waterwall_manager2.core_runtime import CoreRuntime, CoreRuntimeError
 from waterwall_manager2.modules.registry import MODULE_ENGINE_VERSION, list_modules
 from waterwall_manager2.recipes.registry import (
@@ -35,6 +52,7 @@ from waterwall_manager2.request_security import (
     InvalidOriginHeader,
     RequestSecurityConfigurationError,
     validate_panel_request,
+    validate_panel_websocket_request,
 )
 
 app = FastAPI(
@@ -77,6 +95,8 @@ _login_failures: dict[str, deque[float]] = defaultdict(deque)
 _login_lock = threading.Lock()
 _LOGIN_WINDOW_SECONDS = 15 * 60
 _LOGIN_MAX_FAILURES = 5
+_PAIRING_WS_SEMAPHORE = threading.BoundedSemaphore(8)
+_PAIRING_WS_MAX_SECONDS = 30.0
 
 
 def _development_request(request: Request) -> bool:
@@ -183,6 +203,241 @@ async def module_catalog() -> dict[str, Any]:
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "application": "WaterWall Manager 2", "version": "0.2.0"}
+
+
+def _pairing_state_directory() -> Path:
+    configured = os.environ.get("WATERWALL_MANAGER2_STATE_DIR", "")
+    return Path(configured) if configured else Path("/var/lib/waterwall-manager2")
+
+
+def _panel_http_port() -> int:
+    raw = os.environ.get("WATERWALL_MANAGER2_PORT", "")
+    try:
+        port = int(raw, 10)
+    except ValueError:
+        raise PairingFoundationError("The installed panel port is not configured.") from None
+    if not 1024 <= port <= 65535:
+        raise PairingFoundationError("The installed panel port is invalid.")
+    return port
+
+
+@app.post("/api/pairing/invitations")
+async def create_pairing_invitation_endpoint(request: Request) -> JSONResponse:
+    """Create one short-lived signed invitation for the selected remote role."""
+    try:
+        raw = await request.body()
+        if len(raw) > 4096:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+        if not isinstance(body, dict) or set(body) != {"advertised_host", "remote_role"}:
+            raise ValueError
+        invitation = await run_in_threadpool(
+            create_pairing_invitation,
+            _pairing_state_directory(),
+            advertised_host=body["advertised_host"],
+            panel_port=_panel_http_port(),
+            panel_base_path=auth.get_base_path(),
+            remote_role=body["remote_role"],
+            ttl_seconds=DEFAULT_INVITATION_TTL_SECONDS,
+        )
+        return JSONResponse({
+            "ok": True,
+            "code": invitation.code,
+            "manager_id": invitation.manager_id,
+            "remote_role": invitation.remote_role,
+            "fingerprint": invitation.fingerprint,
+            "created_at": invitation.created_at,
+            "expires_at": invitation.expires_at,
+            "endpoint": {
+                "host": invitation.endpoint["host"],
+                "port": invitation.endpoint["port"],
+            },
+        })
+    except PairingFoundationError as exc:
+        return JSONResponse({"ok": False, "detail": str(exc)}, status_code=400)
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError):
+        return JSONResponse(
+            {"ok": False, "detail": "Provide a valid advertised address and remote endpoint role."},
+            status_code=400,
+        )
+
+
+@app.post("/api/pairing/preview")
+async def preview_pairing_invitation(request: Request) -> JSONResponse:
+    """Validate a copied invitation without opening a network connection."""
+    try:
+        raw = await request.body()
+        if len(raw) > 128 * 1024:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+        if not isinstance(body, dict) or set(body) != {"code"} or not isinstance(body["code"], str):
+            raise ValueError
+        decoded = await run_in_threadpool(decode_pairing_invitation_code, body["code"])
+        invitation = decoded.invitation
+        return JSONResponse({
+            "ok": True,
+            "manager_id": invitation["manager_id"],
+            "fingerprint": decoded.fingerprint,
+            "remote_role": invitation["remote_role"],
+            "expires_at": invitation["expires_at"],
+            "endpoint": {
+                "host": invitation["endpoint"]["host"],
+                "port": invitation["endpoint"]["port"],
+            },
+        })
+    except PairingFoundationError as exc:
+        return JSONResponse({"ok": False, "detail": str(exc)}, status_code=400)
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError):
+        return JSONResponse(
+            {"ok": False, "detail": "Enter a valid Manager 2 connection code."},
+            status_code=400,
+        )
+
+
+@app.post("/api/pairing/connect")
+async def connect_pairing_invitation_endpoint(request: Request) -> JSONResponse:
+    """Connect to the invitation owner and exchange only signed public identities."""
+    try:
+        raw = await request.body()
+        if len(raw) > 128 * 1024:
+            raise ValueError
+        body = json.loads(raw or b"{}")
+        if (
+            not isinstance(body, dict)
+            or set(body) != {"code", "expected_fingerprint"}
+            or not isinstance(body["code"], str)
+            or not isinstance(body["expected_fingerprint"], str)
+        ):
+            raise ValueError
+        decoded = await run_in_threadpool(decode_pairing_invitation_code, body["code"])
+        if not hmac.compare_digest(decoded.fingerprint, body["expected_fingerprint"]):
+            return JSONResponse(
+                {"ok": False, "detail": "The inviter fingerprint does not match your confirmation."},
+                status_code=409,
+            )
+        peer = await run_in_threadpool(
+            connect_pairing_invitation,
+            _pairing_state_directory(),
+            decoded,
+            expected_fingerprint=body["expected_fingerprint"],
+        )
+        return JSONResponse({
+            "ok": True,
+            "peer": {
+                "manager_id": peer.manager_id,
+                "fingerprint": peer.fingerprint,
+                "local_role": peer.local_role,
+                "peer_role": peer.peer_role,
+                "paired_at": peer.paired_at,
+            },
+        })
+    except PairingFoundationError as exc:
+        return JSONResponse({"ok": False, "detail": str(exc)}, status_code=400)
+    except PairingTransportError:
+        return JSONResponse(
+            {"ok": False, "detail": "The secure pairing exchange could not be completed. Create a fresh invitation and try again."},
+            status_code=502,
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError):
+        return JSONResponse(
+            {"ok": False, "detail": "Provide a valid connection code and confirmed fingerprint."},
+            status_code=400,
+        )
+
+
+@app.get("/api/pairing/peers")
+async def list_pairing_peers_endpoint() -> dict[str, Any]:
+    """List only verified public peer identities and their local endpoint roles."""
+    try:
+        peers = await run_in_threadpool(get_pairing_peers, _pairing_state_directory())
+        return {
+            "peers": [
+                {
+                    "manager_id": peer.manager_id,
+                    "fingerprint": peer.fingerprint,
+                    "local_role": peer.local_role,
+                    "peer_role": peer.peer_role,
+                    "paired_at": peer.paired_at,
+                }
+                for peer in peers
+            ]
+        }
+    except PairingFoundationError:
+        return JSONResponse(
+            {"detail": "The paired server identity registry is unavailable."},
+            status_code=503,
+        )
+
+
+@app.websocket("/{full_path:path}")
+async def pairing_websocket_endpoint(websocket: WebSocket, full_path: str) -> None:
+    """Accept only the invitation-bound Noise route beneath the private panel path."""
+    base_path = auth.get_base_path()
+    expected_path = f"{base_path}/api/pairing/transport" if base_path else ""
+    if not base_path or websocket.scope.get("path") != expected_path:
+        await websocket.close(code=1008)
+        return
+    if NOISE_SUBPROTOCOL not in websocket.scope.get("subprotocols", []):
+        await websocket.close(code=1002)
+        return
+
+    if os.environ.get("WATERWALL_MANAGER2_DEV_MODE") == "1":
+        try:
+            client_host = websocket.client.host if websocket.client else ""
+            if not ipaddress.ip_address(client_host).is_loopback:
+                await websocket.close(code=1008)
+                return
+        except ValueError:
+            await websocket.close(code=1008)
+            return
+    else:
+        try:
+            validate_panel_websocket_request(websocket.scope)
+        except (RequestSecurityConfigurationError, InvalidHostHeader, InvalidOriginHeader):
+            await websocket.close(code=1008)
+            return
+
+    if not _PAIRING_WS_SEMAPHORE.acquire(blocking=False):
+        await websocket.close(code=1013)
+        return
+
+    await websocket.accept(subprotocol=NOISE_SUBPROTOCOL)
+
+    async def receive_binary_frame() -> bytes:
+        message = await websocket.receive()
+        if message.get("type") == "websocket.disconnect":
+            raise PairingTransportError("The remote Manager closed the pairing connection.")
+        data = message.get("bytes")
+        if not isinstance(data, bytes) or not data or len(data) > MAX_NOISE_MESSAGE_BYTES:
+            raise PairingTransportError("The pairing frame is invalid or too large.")
+        return data
+
+    async def send_binary_frame(data: bytes) -> None:
+        if not isinstance(data, bytes) or not data or len(data) > MAX_NOISE_MESSAGE_BYTES:
+            raise PairingTransportError("The pairing frame is invalid or too large.")
+        await websocket.send_bytes(data)
+
+    try:
+        initial = await asyncio.wait_for(receive_binary_frame(), timeout=12.0)
+        if len(initial) != len(NOISE_PREFACE) + 32 or not initial.startswith(NOISE_PREFACE):
+            raise PairingTransportError("The pairing preface is invalid.")
+        invitation_id = initial[len(NOISE_PREFACE):]
+        await asyncio.wait_for(
+            serve_pairing_session(
+                _pairing_state_directory(),
+                invitation_id,
+                receive_frame=receive_binary_frame,
+                send_frame=send_binary_frame,
+            ),
+            timeout=_PAIRING_WS_MAX_SECONDS,
+        )
+        await websocket.close(code=1000)
+    except (PairingFoundationError, PairingTransportError, asyncio.TimeoutError, WebSocketDisconnect):
+        await websocket.close(code=1008)
+    except Exception:
+        await websocket.close(code=1011)
+    finally:
+        _PAIRING_WS_SEMAPHORE.release()
 
 
 @app.get("/api/auth/status")

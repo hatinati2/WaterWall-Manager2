@@ -32,6 +32,8 @@ def main() -> None:
         log_level="info",
         access_log=False,
         proxy_headers=False,
+        ws_max_size=64 * 1024,
+        ws_max_queue=8,
     )
 
 

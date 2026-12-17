@@ -18,6 +18,7 @@ Read these documents before making project changes:
 - [راهنمای فارسی نصب پنل Manager 2 و دسترسی با IP:PORT/PATH](docs/fa/manager2-installation.md)
 - [فهرست آموزش‌ها و مدل‌های تونل](docs/fa/README.md)
 - [Disposable two-host acceptance procedure](docs/TWO-HOST-ACCEPTANCE.md)
+- [Secure server pairing](docs/PAIRING-FOUNDATION.md)
 
 All software surfaces are English-only: the web panel, installer, wizard, application messages, validation errors, notifications, logs, and generated UI text. Persian is reserved for the separate documentation section under `docs/fa/`.
 

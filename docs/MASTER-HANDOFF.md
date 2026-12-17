@@ -998,3 +998,18 @@ PR in progress: feat/secure-server-pairing-foundation.
 - This is only a local cryptographic/persistence foundation. It is not exposed in the normal panel UI and does not create a WebSocket listener, pair two live panels, grant remote deployment permission, deploy a tunnel, or change firewall/network/systemd state.
 - Next increment: implement the exact invitation-bound Noise exchange over a WebSocket route beneath the existing random panel path and current user-selected panel port; then persist the remote public identity/peer profile. The exchange must not add another fixed port or automatically change firewall rules.
 - Evidence requires unit tests for the cryptographic foundation and separate transport/integration tests before describing two installations as paired.
+
+
+---
+
+## Invitation-bound Noise pairing transport — 2026-12-18
+
+PR in progress: feat/secure-pairing-noise-websocket.
+
+- Extends the local identity foundation with a bounded pairing_peers registry containing only peer public keys, fingerprints, complementary endpoint roles, pairing time and invitation ID.
+- Uses the existing direct-IP panel HTTP port and random private path for a single WebSocket route. No additional listener or fixed port is introduced.
+- The WebSocket route accepts only the wwm-noise-v1 subprotocol and WWM2 invitation preface, then one Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s session and one signed identity request. It has no Core, shell, arbitrary filesystem or network/firewall operations.
+- Adds authenticated HTTP endpoints for invitation creation, invitation preview, peer connection, and listing saved peer identities. The panel adds a beginner-facing Server Pairing tab with a separate-channel fingerprint confirmation.
+- The inviter's public key is carried inside the signed code; the UI and docs explicitly require independently comparing the fingerprint through a trusted separate channel.
+- Pairing creates no Core configs, does not import partner packages, does not start/stop Core, and does not modify firewall/network/systemd settings.
+- CI tests use isolated state directories and the local WebSocket test client. They do not prove reachability between two independent Internet hosts. The two-host acceptance runbook remains the separate manual acceptance step.

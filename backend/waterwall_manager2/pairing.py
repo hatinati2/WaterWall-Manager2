@@ -104,6 +104,19 @@ class DecodedPairingInvitation:
     fingerprint: str
 
 
+@dataclass(frozen=True)
+class PairingPeer:
+    """A verified remote Manager identity and the roles assigned on both endpoints."""
+
+    manager_id: str
+    public_key: str
+    fingerprint: str
+    local_role: str
+    peer_role: str
+    paired_at: int
+    invitation_id: str
+
+
 def _canonical_json(value: Any) -> bytes:
     try:
         return json.dumps(
@@ -456,6 +469,23 @@ class PairingRegistry:
                     "CREATE INDEX IF NOT EXISTS pairing_invitations_expiry "
                     "ON pairing_invitations(expires_at)"
                 )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS pairing_peers (
+                        manager_id TEXT PRIMARY KEY,
+                        public_key TEXT NOT NULL,
+                        fingerprint TEXT NOT NULL UNIQUE,
+                        local_role TEXT NOT NULL CHECK (local_role IN ('client', 'server')),
+                        peer_role TEXT NOT NULL CHECK (peer_role IN ('client', 'server')),
+                        paired_at INTEGER NOT NULL,
+                        invitation_id TEXT NOT NULL
+                    )
+                    """
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS pairing_peers_paired_at "
+                    "ON pairing_peers(paired_at)"
+                )
         except sqlite3.Error:
             raise PairingFoundationError("The pairing registry could not be initialized.") from None
 
@@ -592,6 +622,276 @@ class PairingRegistry:
             psk=psk,
             expires_at=int(row["expires_at"]),
         )
+
+    def _store_peer(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        manager_id: str,
+        public_key: str,
+        fingerprint: str,
+        local_role: str,
+        peer_role: str,
+        paired_at: int,
+        invitation_id: str,
+    ) -> PairingPeer:
+        existing = connection.execute(
+            """
+            SELECT manager_id, public_key, fingerprint, local_role, peer_role
+            FROM pairing_peers
+            WHERE manager_id = ? OR fingerprint = ?
+            """,
+            (manager_id, fingerprint),
+        ).fetchone()
+        if existing is not None:
+            if (
+                str(existing["manager_id"]) != manager_id
+                or str(existing["public_key"]) != public_key
+                or str(existing["fingerprint"]) != fingerprint
+                or str(existing["local_role"]) != local_role
+                or str(existing["peer_role"]) != peer_role
+            ):
+                raise PairingFoundationError(
+                    "This Manager identity conflicts with an existing paired identity."
+                )
+            connection.execute(
+                """
+                UPDATE pairing_peers
+                SET paired_at = ?, invitation_id = ?
+                WHERE manager_id = ?
+                """,
+                (paired_at, invitation_id, manager_id),
+            )
+        else:
+            connection.execute(
+                """
+                INSERT INTO pairing_peers (
+                    manager_id, public_key, fingerprint, local_role, peer_role,
+                    paired_at, invitation_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    manager_id,
+                    public_key,
+                    fingerprint,
+                    local_role,
+                    peer_role,
+                    paired_at,
+                    invitation_id,
+                ),
+            )
+        return PairingPeer(
+            manager_id=manager_id,
+            public_key=public_key,
+            fingerprint=fingerprint,
+            local_role=local_role,
+            peer_role=peer_role,
+            paired_at=paired_at,
+            invitation_id=invitation_id,
+        )
+
+    def register_peer(
+        self,
+        *,
+        manager_id: str,
+        public_key: str,
+        fingerprint: str,
+        local_role: str,
+        peer_role: str,
+        paired_at: int,
+        invitation_id: str,
+    ) -> PairingPeer:
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                peer = self._store_peer(
+                    connection,
+                    manager_id=manager_id,
+                    public_key=public_key,
+                    fingerprint=fingerprint,
+                    local_role=local_role,
+                    peer_role=peer_role,
+                    paired_at=paired_at,
+                    invitation_id=invitation_id,
+                )
+                connection.commit()
+                return peer
+        except PairingFoundationError:
+            raise
+        except sqlite3.IntegrityError:
+            raise PairingFoundationError("The paired Manager identity could not be registered.") from None
+        except sqlite3.Error:
+            raise PairingFoundationError("The paired Manager registry could not be updated.") from None
+
+    def complete_invitation_and_register_peer(
+        self,
+        invitation_id: str,
+        *,
+        inviter_manager_id: str,
+        peer_manager_id: str,
+        public_key: str,
+        fingerprint: str,
+        local_role: str,
+        peer_role: str,
+        paired_at: int,
+        now_epoch: int | None = None,
+    ) -> PairingCredentials:
+        now = int(time.time()) if now_epoch is None else now_epoch
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    """
+                    SELECT manager_id, remote_role, psk, expires_at, consumed_at
+                    FROM pairing_invitations
+                    WHERE invitation_id = ?
+                    """,
+                    (invitation_id,),
+                ).fetchone()
+                if (
+                    row is None
+                    or row["consumed_at"] is not None
+                    or int(row["expires_at"]) <= now
+                ):
+                    connection.rollback()
+                    raise PairingFoundationError(
+                        "The pairing invitation is unavailable or has expired."
+                    )
+                if (
+                    str(row["manager_id"]) != inviter_manager_id
+                    or str(row["remote_role"]) != peer_role
+                    or local_role != ("server" if peer_role == "client" else "client")
+                ):
+                    connection.rollback()
+                    raise PairingFoundationError(
+                        "The pairing request does not match the invited endpoint role."
+                    )
+                psk = bytes(row["psk"])
+                if len(psk) != PAIRING_PSK_BYTES:
+                    connection.rollback()
+                    raise PairingFoundationError("The stored pairing credential is invalid.")
+                peer = self._store_peer(
+                    connection,
+                    manager_id=peer_manager_id,
+                    public_key=public_key,
+                    fingerprint=fingerprint,
+                    local_role=local_role,
+                    peer_role=peer_role,
+                    paired_at=paired_at,
+                    invitation_id=invitation_id,
+                )
+                updated = connection.execute(
+                    """
+                    UPDATE pairing_invitations
+                    SET consumed_at = ?
+                    WHERE invitation_id = ? AND consumed_at IS NULL
+                    """,
+                    (now, invitation_id),
+                )
+                if updated.rowcount != 1:
+                    connection.rollback()
+                    raise PairingFoundationError(
+                        "The pairing invitation has already been used."
+                    )
+                connection.commit()
+        except PairingFoundationError:
+            raise
+        except sqlite3.IntegrityError:
+            raise PairingFoundationError(
+                "The paired Manager identity could not be registered."
+            ) from None
+        except sqlite3.Error:
+            raise PairingFoundationError(
+                "The pairing registry could not complete the invitation."
+            ) from None
+        return PairingCredentials(
+            manager_id=str(row["manager_id"]),
+            remote_role=str(row["remote_role"]),
+            psk=psk,
+            expires_at=int(row["expires_at"]),
+        )
+
+    def list_peers(self) -> list[PairingPeer]:
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT manager_id, public_key, fingerprint, local_role, peer_role,
+                           paired_at, invitation_id
+                    FROM pairing_peers
+                    ORDER BY paired_at DESC, manager_id
+                    """
+                ).fetchall()
+        except sqlite3.Error:
+            raise PairingFoundationError("The paired Manager registry could not be read.") from None
+        return [
+            PairingPeer(
+                manager_id=str(row["manager_id"]),
+                public_key=str(row["public_key"]),
+                fingerprint=str(row["fingerprint"]),
+                local_role=str(row["local_role"]),
+                peer_role=str(row["peer_role"]),
+                paired_at=int(row["paired_at"]),
+                invitation_id=str(row["invitation_id"]),
+            )
+            for row in rows
+        ]
+
+
+def get_pairing_identity(
+    state_directory: str | os.PathLike[str],
+) -> PairingIdentity:
+    """Return local public identity metadata without exposing the private key."""
+    identity, _private_key, _directory = _ensure_identity(state_directory)
+    return identity
+
+
+def get_pairing_peers(
+    state_directory: str | os.PathLike[str],
+) -> list[PairingPeer]:
+    return PairingRegistry(state_directory).list_peers()
+
+
+def register_pairing_peer(
+    state_directory: str | os.PathLike[str],
+    *,
+    manager_id: str,
+    public_key: str,
+    fingerprint: str,
+    local_role: str,
+    peer_role: str,
+    invitation_id: str,
+    paired_at: int | None = None,
+) -> PairingPeer:
+    manager_id = _canonical_manager_id(manager_id)
+    public_raw = _decode_urlsafe(
+        public_key, expected_bytes=32, field="paired Manager public key"
+    )
+    expected_fingerprint = "sha256:" + hashlib.sha256(public_raw).hexdigest()
+    if not isinstance(fingerprint, str) or not hmac.compare_digest(
+        expected_fingerprint, fingerprint
+    ):
+        raise PairingFoundationError("The paired Manager fingerprint is invalid.")
+    local_role = _validate_role(local_role)
+    peer_role = _validate_role(peer_role)
+    if local_role == peer_role:
+        raise PairingFoundationError("Paired endpoint roles must be complementary.")
+    raw_invitation_id = _decode_urlsafe(
+        invitation_id, expected_bytes=INVITATION_ID_BYTES, field="invitation identifier"
+    )
+    if paired_at is None:
+        paired_at = int(time.time())
+    if isinstance(paired_at, bool) or not isinstance(paired_at, int) or paired_at < 0:
+        raise PairingFoundationError("The paired Manager timestamp is invalid.")
+    return PairingRegistry(state_directory).register_peer(
+        manager_id=manager_id,
+        public_key=_encode_urlsafe(public_raw),
+        fingerprint=fingerprint,
+        local_role=local_role,
+        peer_role=peer_role,
+        paired_at=paired_at,
+        invitation_id=_encode_urlsafe(raw_invitation_id),
+    )
 
 
 def create_pairing_invitation(

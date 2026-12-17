@@ -116,7 +116,35 @@ type AuthStatus = {
   csrf_token?: string | null;
 };
 
-type Tab = "wizard" | "logs";
+type PairingInvitation = {
+  ok: boolean;
+  code: string;
+  manager_id: string;
+  remote_role: "client" | "server";
+  fingerprint: string;
+  created_at: number;
+  expires_at: number;
+  endpoint: { host: string; port: number };
+};
+
+type PairingPreview = {
+  ok: boolean;
+  manager_id: string;
+  fingerprint: string;
+  remote_role: "client" | "server";
+  expires_at: number;
+  endpoint: { host: string; port: number };
+};
+
+type PairingPeer = {
+  manager_id: string;
+  fingerprint: string;
+  local_role: "client" | "server";
+  peer_role: "client" | "server";
+  paired_at: number;
+};
+
+type Tab = "wizard" | "servers" | "logs";
 
 function downloadJson(fileName: string, value: unknown) {
   const blob = new Blob([JSON.stringify(value, null, 2)], {
@@ -169,6 +197,17 @@ function App() {
   const [managedTunnelLoading, setManagedTunnelLoading] = useState(false);
   const [editingCurrentTunnel, setEditingCurrentTunnel] = useState(false);
   const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
+  const [pairingPeers, setPairingPeers] = useState<PairingPeer[]>([]);
+  const [pairingPeersLoading, setPairingPeersLoading] = useState(false);
+  const [pairingHost, setPairingHost] = useState("");
+  const [pairingRemoteRole, setPairingRemoteRole] = useState<"" | "client" | "server">("");
+  const [pairingInvitation, setPairingInvitation] = useState<PairingInvitation | null>(null);
+  const [pairingCode, setPairingCode] = useState("");
+  const [pairingPreview, setPairingPreview] = useState<PairingPreview | null>(null);
+  const [pairingExpectedFingerprint, setPairingExpectedFingerprint] = useState("");
+  const [pairingBusy, setPairingBusy] = useState(false);
+  const [pairingError, setPairingError] = useState("");
+  const [pairingNotice, setPairingNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -296,6 +335,33 @@ function App() {
     };
   }, [authStatus?.authenticated]);
 
+  const refreshPairingPeers = useCallback(async () => {
+    setPairingPeersLoading(true);
+    try {
+      const response = await fetch(`${API_BASE}/pairing/peers`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Peer list is unavailable.");
+      const payload = (await response.json()) as { peers?: PairingPeer[] };
+      setPairingPeers(Array.isArray(payload.peers) ? payload.peers : []);
+    } catch {
+      setPairingError("Could not load paired server identities.");
+    } finally {
+      setPairingPeersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated) {
+      setPairingPeers([]);
+      setPairingError("");
+      setPairingNotice("");
+      return;
+    }
+    void refreshPairingPeers();
+  }, [authStatus?.authenticated, refreshPairingPeers]);
+
   const login = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -338,6 +404,121 @@ function App() {
     } finally {
       setAuthStatus((current) => current ? { ...current, authenticated: false } : current);
       setCsrfToken("");
+    }
+  };
+
+  const createPairingInvitation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPairingBusy(true);
+    setPairingError("");
+    setPairingNotice("");
+    setPairingInvitation(null);
+    try {
+      const response = await fetch(`${API_BASE}/pairing/invitations`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+        body: JSON.stringify({
+          advertised_host: pairingHost.trim(),
+          remote_role: pairingRemoteRole,
+        }),
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setPairingError(payload.detail ?? "A connection invitation could not be created.");
+        return;
+      }
+      setPairingInvitation(payload as PairingInvitation);
+      setPairingNotice("Invitation created. It is valid for a short time and can be used once.");
+    } catch {
+      setPairingError("Could not reach the pairing service. Check the panel and try again.");
+    } finally {
+      setPairingBusy(false);
+    }
+  };
+
+  const previewPairingCode = async () => {
+    setPairingBusy(true);
+    setPairingError("");
+    setPairingNotice("");
+    setPairingPreview(null);
+    setPairingExpectedFingerprint("");
+    try {
+      const response = await fetch(`${API_BASE}/pairing/preview`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+        body: JSON.stringify({ code: pairingCode.trim() }),
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setPairingError(payload.detail ?? "The connection code is invalid or expired.");
+        return;
+      }
+      setPairingPreview(payload as PairingPreview);
+      setPairingNotice("Code verified. Confirm the fingerprint with the inviter through a separate trusted channel before connecting.");
+    } catch {
+      setPairingError("Could not validate the connection code. Check the panel and try again.");
+    } finally {
+      setPairingBusy(false);
+    }
+  };
+
+  const connectPairedServer = async () => {
+    if (!pairingPreview || pairingExpectedFingerprint.trim() !== pairingPreview.fingerprint) {
+      setPairingError("Enter the exact fingerprint received separately from the inviter before connecting.");
+      return;
+    }
+    setPairingBusy(true);
+    setPairingError("");
+    setPairingNotice("");
+    try {
+      const response = await fetch(`${API_BASE}/pairing/connect`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+        body: JSON.stringify({
+          code: pairingCode.trim(),
+          expected_fingerprint: pairingExpectedFingerprint.trim(),
+        }),
+        cache: "no-store",
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setPairingError(payload.detail ?? "The secure pairing exchange could not be completed.");
+        return;
+      }
+      setPairingNotice("Server identities are now paired. This does not deploy or start a tunnel.");
+      setPairingCode("");
+      setPairingPreview(null);
+      setPairingExpectedFingerprint("");
+      await refreshPairingPeers();
+    } catch {
+      setPairingError("Could not connect to the invited Manager. Check the address and network path.");
+    } finally {
+      setPairingBusy(false);
+    }
+  };
+
+  const copyPairingInvitation = async () => {
+    if (!pairingInvitation?.code) return;
+    try {
+      await navigator.clipboard.writeText(pairingInvitation.code);
+      setPairingNotice("Invitation code copied. Transfer it only through a trusted private channel.");
+      setPairingError("");
+    } catch {
+      setPairingNotice("Select and copy the invitation code manually. Transfer it only through a trusted private channel.");
     }
   };
 
@@ -770,6 +951,13 @@ function App() {
         >
           <span aria-hidden="true">▤</span> Logs &amp; Diagnostics
         </button>
+        <button
+          className={tab === "servers" ? "tab active" : "tab"}
+          onClick={() => setTab("servers")}
+          type="button"
+        >
+          <span aria-hidden="true">⇄</span> Server Pairing
+        </button>
       </nav>
 
       {tab === "wizard" ? (
@@ -1086,6 +1274,196 @@ function App() {
               </button>
             </div>
           )}
+        </section>
+      ) : tab === "servers" ? (
+        <section className="panel-card pairing-panel">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">SERVER IDENTITY</p>
+              <h2>Pair two Manager installations</h2>
+              <p className="muted">
+                Create a short-lived invitation on one server, then verify and connect from the other server.
+              </p>
+            </div>
+            <span className="recipe-icon" aria-hidden="true">⇄</span>
+          </div>
+
+          <div className="privacy-note pairing-security-note">
+            <strong>Before pairing</strong>
+            <span>
+              The panel uses direct HTTP. Restrict panel access to trusted administrator IPs or a private VPN.
+              Invitation codes are temporary bearer secrets. Compare the inviter fingerprint through a separate trusted channel;
+              a fingerprint shown inside the copied code alone does not prove who sent it.
+            </span>
+          </div>
+
+          <div className="pairing-two-column">
+            <section className="pairing-section">
+              <p className="eyebrow">ON THIS SERVER</p>
+              <h3>Create an invitation</h3>
+              <p className="muted">
+                Choose the address other administrators can reach for this panel and the role the other server will use.
+                The invitation uses this panel's existing port and private path.
+              </p>
+              <form className="pairing-form" onSubmit={(event) => void createPairingInvitation(event)}>
+                <label className="field">
+                  <span>Address of this panel, reachable from the other server</span>
+                  <input
+                    value={pairingHost}
+                    onChange={(event) => setPairingHost(event.target.value)}
+                    placeholder="Public IP address or trusted VPN hostname"
+                    autoComplete="off"
+                    required
+                    disabled={pairingBusy}
+                  />
+                </label>
+                <label className="field">
+                  <span>Role assigned to the other server</span>
+                  <select
+                    value={pairingRemoteRole}
+                    onChange={(event) => setPairingRemoteRole(event.target.value as "" | "client" | "server")}
+                    required
+                    disabled={pairingBusy}
+                  >
+                    <option value="">Choose the other server's role</option>
+                    <option value="client">Client</option>
+                    <option value="server">Server</option>
+                  </select>
+                </label>
+                <button className="primary-button" type="submit" disabled={pairingBusy || !pairingHost.trim() || !pairingRemoteRole}>
+                  {pairingBusy ? "Creating invitation..." : "Create one-time invitation"}
+                </button>
+              </form>
+
+              {pairingInvitation && (
+                <div className="pairing-invitation-output">
+                  <div className="pairing-meta-grid">
+                    <div><span>Invitation for</span><strong>{pairingInvitation.remote_role === "client" ? "Client" : "Server"}</strong></div>
+                    <div><span>Expires</span><strong>{formatDate(new Date(pairingInvitation.expires_at * 1000).toISOString())}</strong></div>
+                    <div><span>Inviter fingerprint</span><code>{pairingInvitation.fingerprint}</code></div>
+                  </div>
+                  <label className="field">
+                    <span>Temporary connection code</span>
+                    <textarea
+                      value={pairingInvitation.code}
+                      readOnly
+                      rows={4}
+                      spellCheck={false}
+                      onFocus={(event) => event.currentTarget.select()}
+                    />
+                    <small>This code can be used once. Keep it private and do not post it in issues, logs, or public chats.</small>
+                  </label>
+                  <button type="button" className="secondary-button" onClick={() => void copyPairingInvitation()}>
+                    Copy invitation code
+                  </button>
+                </div>
+              )}
+            </section>
+
+            <section className="pairing-section">
+              <p className="eyebrow">ON THE OTHER SERVER</p>
+              <h3>Join with an invitation</h3>
+              <p className="muted">
+                Paste the temporary code received privately. Manager 2 validates its signature and expiry before connecting.
+              </p>
+              <label className="field">
+                <span>Connection code</span>
+                <textarea
+                  value={pairingCode}
+                  onChange={(event) => {
+                    setPairingCode(event.target.value);
+                    setPairingPreview(null);
+                    setPairingExpectedFingerprint("");
+                    setPairingError("");
+                  }}
+                  placeholder="Paste the WWM2 connection code"
+                  rows={4}
+                  spellCheck={false}
+                  disabled={pairingBusy}
+                />
+              </label>
+              <button type="button" className="secondary-button" onClick={() => void previewPairingCode()} disabled={pairingBusy || !pairingCode.trim()}>
+                {pairingBusy ? "Checking..." : "Check invitation"}
+              </button>
+
+              {pairingPreview && (
+                <div className="pairing-preview">
+                  <div className="pairing-meta-grid">
+                    <div><span>Inviting Manager</span><strong>{pairingPreview.manager_id}</strong></div>
+                    <div><span>Address</span><strong>{pairingPreview.endpoint.host}:{pairingPreview.endpoint.port}</strong></div>
+                    <div><span>Assigned role</span><strong>{pairingPreview.remote_role === "client" ? "Client" : "Server"}</strong></div>
+                    <div><span>Expires</span><strong>{formatDate(new Date(pairingPreview.expires_at * 1000).toISOString())}</strong></div>
+                  </div>
+                  <div className="fingerprint-value">
+                    <span>Fingerprint contained in this invitation</span>
+                    <code>{pairingPreview.fingerprint}</code>
+                  </div>
+                  <label className="field">
+                    <span>Fingerprint confirmed separately with the inviter</span>
+                    <input
+                      value={pairingExpectedFingerprint}
+                      onChange={(event) => setPairingExpectedFingerprint(event.target.value)}
+                      placeholder="sha256:..."
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={pairingBusy}
+                    />
+                    <small>Get this value from the administrator through a separate trusted channel, not from the invitation code or this preview.</small>
+                  </label>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={pairingBusy || pairingExpectedFingerprint.trim() !== pairingPreview.fingerprint}
+                    onClick={() => void connectPairedServer()}
+                  >
+                    {pairingBusy ? "Pairing..." : "Verify fingerprint and connect"}
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {pairingError && <div className="alert error-alert" role="alert">{pairingError}</div>}
+          {pairingNotice && <div className="inline-success pairing-notice" role="status">{pairingNotice}</div>}
+
+          <section className="paired-peers-section">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">SAVED IDENTITIES</p>
+                <h3>Paired servers</h3>
+                <p className="muted">Only verified public identities and assigned endpoint roles are shown.</p>
+              </div>
+              <button type="button" className="secondary-button" onClick={() => void refreshPairingPeers()} disabled={pairingPeersLoading}>
+                {pairingPeersLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+            {pairingPeers.length === 0 ? (
+              <p className="empty-state pairing-empty">{pairingPeersLoading ? "Loading paired identities..." : "No paired servers have been saved on this installation."}</p>
+            ) : (
+              <div className="paired-peer-list">
+                {pairingPeers.map((peer) => (
+                  <article className="paired-peer-card" key={peer.manager_id}>
+                    <div>
+                      <strong>{peer.manager_id}</strong>
+                      <code>{peer.fingerprint}</code>
+                    </div>
+                    <div><span>Local role</span><strong>{peer.local_role === "client" ? "Client" : "Server"}</strong></div>
+                    <div><span>Peer role</span><strong>{peer.peer_role === "client" ? "Client" : "Server"}</strong></div>
+                    <div><span>Paired</span><strong>{formatDate(new Date(peer.paired_at * 1000).toISOString())}</strong></div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="alert warning-alert" role="note">
+            <strong>Pairing does not deploy a tunnel</strong>
+            <span>
+              This step records the two Manager identities only. Create the desired tunnel in New Tunnel, then use the existing
+              partner-package workflow to apply the matching Core endpoint on the other server. Pairing grants no shell access,
+              firewall changes, or remote Core control.
+            </span>
+          </div>
         </section>
       ) : (
         <LogsPanel />
