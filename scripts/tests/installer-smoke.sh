@@ -75,6 +75,19 @@ cleanup() {
     else
       printf '%s\n' "Installer output was not created." >&2
     fi
+    printf '\\n[installer-smoke] Update output (credentials and private path redacted):\\n' >&2
+    if [[ -f "$LOG_DIR/update-output.log" ]]; then
+      python3 - "$LOG_DIR/update-output.log" "${password:-}" "${panel_path:-}" <<'PY' | tail -n 100 >&2
+import pathlib, sys
+content = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+for secret in sys.argv[2:]:
+    if secret:
+        content = content.replace(secret, "[REDACTED]")
+sys.stdout.write(content)
+PY
+    else
+      printf '%s\\n' "Update output was not created." >&2
+    fi
   fi
   systemctl disable --now waterwall-manager2-core.service >/dev/null 2>&1 || true
   systemctl disable --now waterwall-manager2-core-control.service >/dev/null 2>&1 || true
