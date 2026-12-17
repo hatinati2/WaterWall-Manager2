@@ -758,6 +758,14 @@ Then:
 **The owner does not want another professional-only technical panel. The owner wants WaterWall's capabilities to become understandable and usable by ordinary people. That is the product.**
 
 
+## Owner decision — one-step panel + Core installation (2026-12-17)
+
+The normal Manager 2 installation must install the panel and the official WaterWall Core together. A separate manual Core installation is unacceptable friction for ordinary users. Pin a specific official Core release per supported architecture, verify its published SHA-256 digest and executable version before installation, and show its installed version/status in the authenticated panel. The separate manual Core guide may remain only as an optional recovery/advanced reference.
+
+Installing Core does not mean a tunnel is configured or running. The current preview installs the binary and reports its version, but it does not yet write a generated Recipe into a Core runtime, start a Core service, deploy the other endpoint, or claim working application traffic. Runtime activation must be explicit, backed by an audited Recipe and validated against the exact installed Core binary. Never open firewall ports or change routes/sysctl/interfaces as a side effect of installation.
+
+The first integrated release pins official WaterWall Core v1.6.4 for Linux x64 and ARM64, and verifies the official release SHA-256 and executable version.
+
 ## Owner decision — direct HTTP panel URL (2026-12-17)
 
 The installed panel URL must be `http://SERVER_IP:PORT/PRIVATE_PATH/`. This is mandatory: direct IP access, an explicitly selected free TCP port, a random installer-generated URL path, no mandatory domain/DNS, and no HTTPS requirement. The API, UI assets and downloads must all be mounted beneath this exact prefix. The private path must not appear in HTTP access logs.
@@ -769,4 +777,4 @@ The installer must provision a single administrator, a strong password hash, a h
 
 The current development branch contains the first encrypted TCP forwarding Recipe, an English-only LTR panel with a beginner Wizard and Logs & Diagnostics, a path-mounted single-admin HTTP API, and an Ubuntu 24.04+ installer. Persian guides live under `docs/fa/`. See the root README and `docs/DEVELOPMENT.md` for current branch details. The current Draft PR is not merged.
 
-The current CI at the last verified branch head passed 40 backend tests, the frontend build and installer shell syntax. Recheck CI after the next commit. No exact installed-Core acceptance or live two-host tunnel traffic test has been completed. The panel installer does not install WaterWall Core or deploy tunnels; the first Recipe only generates two in-memory configs and downloads them.
+The latest verified push CI for branch commit 08bee7f3d11d1f439fa73f440ab6af189ed16a1d passed backend tests, frontend production build, and the isolated installer smoke test. The smoke test verifies the official Core v1.6.4 release checksum and executable version, the installed manifest, the direct-IP path, administrator login, CSRF, recipe generation, diagnostics export and authenticated Core status API. The installer provisions Core with the panel in one run. Exact generated-config acceptance by the installed Core binary, Core service startup, protocol handshake, real two-host application traffic, health, rollback and performance remain unproven. The first Recipe still generates matched configs and downloads them; it does not yet activate a tunnel.
