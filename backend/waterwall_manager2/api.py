@@ -230,6 +230,44 @@ async def auth_logout() -> JSONResponse:
     return response
 
 
+@app.get("/api/core/status")
+async def core_status() -> dict[str, Any]:
+    """Report the checksum-verified local Core release installed with Manager 2."""
+    manifest_path = Path(
+        os.environ.get(
+            "WATERWALL_MANAGER2_CORE_MANIFEST",
+            "/opt/waterwall-manager2/core/manifest.json",
+        )
+    )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"installed": False, "runtime_state": "not_installed"}
+
+    digest = manifest.get("sha256") if isinstance(manifest, dict) else None
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("schema_version") != 1
+        or not isinstance(manifest.get("version"), str)
+        or not isinstance(manifest.get("release"), str)
+        or manifest.get("architecture") not in {"linux-x64", "linux-arm64"}
+        or manifest.get("checksum_verified") is not True
+        or not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+    ):
+        return {"installed": False, "runtime_state": "manifest_invalid"}
+
+    return {
+        "installed": True,
+        "version": manifest["version"],
+        "release": manifest["release"],
+        "architecture": manifest["architecture"],
+        "checksum_verified": True,
+        "runtime_state": manifest.get("runtime_state", "not_configured"),
+    }
+
+
 @app.get("/api/logs")
 async def list_logs(level: str | None = None, limit: int = 100) -> dict[str, Any]:
     try:

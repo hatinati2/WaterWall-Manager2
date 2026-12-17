@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -56,6 +58,40 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["authenticated"])
         self.assertTrue(response.json()["development_bypass"])
+
+    def test_core_status_reports_checksum_verified_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            manifest_path = Path(directory) / "manifest.json"
+            manifest_path.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "version": "1.6.4",
+                    "release": "v1.6.4",
+                    "architecture": "linux-x64",
+                    "sha256": "a" * 64,
+                    "checksum_verified": True,
+                    "runtime_state": "not_configured",
+                }),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"WATERWALL_MANAGER2_CORE_MANIFEST": str(manifest_path)}):
+                response = self.client.get(BASE_PATH + "/api/core/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["installed"])
+        self.assertEqual(response.json()["version"], "1.6.4")
+        self.assertEqual(response.json()["architecture"], "linux-x64")
+        self.assertTrue(response.json()["checksum_verified"])
+        self.assertEqual(response.json()["runtime_state"], "not_configured")
+
+    def test_core_status_does_not_expose_invalid_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            manifest_path = Path(directory) / "manifest.json"
+            manifest_path.write_text('{"schema_version": 9, "secret": "never return"}', encoding="utf-8")
+            with patch.dict(os.environ, {"WATERWALL_MANAGER2_CORE_MANIFEST": str(manifest_path)}):
+                response = self.client.get(BASE_PATH + "/api/core/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["installed"])
+        self.assertNotIn("secret", response.text)
 
     def test_build_returns_paired_configs_and_request_id(self) -> None:
         response = self.client.post(
