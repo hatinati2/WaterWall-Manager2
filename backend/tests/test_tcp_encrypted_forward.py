@@ -158,6 +158,16 @@ class TcpEncryptedForwardRecipeTests(unittest.TestCase):
         self.assertIsNone(result["configs"])
         self.assertEqual(result["errors"][0]["code"], "secret_generation_failed")
 
+    def test_secret_factory_exception_fails_closed(self) -> None:
+        result = build_tcp_encrypted_forward(
+            self.request,
+            password_factory=lambda _: (_ for _ in ()).throw(OSError("entropy unavailable")),
+            salt_factory=self.salt_factory,
+        )
+        self.assertFalse(result["ok"])
+        self.assertIsNone(result["configs"])
+        self.assertEqual(result["errors"][0]["code"], "secret_generation_failed")
+
     def test_redaction_removes_password_without_mutating_original(self) -> None:
         result = self.build()
         client = result["configs"]["client"]["config"]
