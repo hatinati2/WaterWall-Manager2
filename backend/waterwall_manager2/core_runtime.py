@@ -80,12 +80,15 @@ def validate_peer_package(package: Any) -> tuple[str, dict[str, Any], dict[str, 
         client_settings = client_nodes[1]["settings"]
         server_settings = server_nodes[1]["settings"]
         local_listener = client_nodes[0]["settings"]
+        server_listener = server_nodes[0]["settings"]
         remote_connector = client_nodes[2]["settings"]
         destination_connector = server_nodes[2]["settings"]
         password = client_settings["password"]
         salt = client_settings["salt"]
         request = {
             "local_port": local_listener["port"],
+            "client_listen_address": local_listener["address"],
+            "server_listen_address": server_listener["address"],
             "server_address": remote_connector["address"],
             "server_port": remote_connector["port"],
             "destination_address": destination_connector["address"],
