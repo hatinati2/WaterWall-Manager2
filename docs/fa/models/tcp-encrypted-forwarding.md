@@ -80,7 +80,7 @@ DESTINATION_SERVICE_ADDRESS:DESTINATION_SERVICE_PORT
 
 | فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
 | --- | --- | --- |
-| **WaterWall listener bind address on Server B** | آدرزی که Listener سمت Server روی آن منتظر اتصال می‌ماند | Server / `remote-entry` / `TcpListener` / `settings.address` |
+| **WaterWall listener bind address on Server B** | آدرسی که Listener سمت Server روی آن منتظر اتصال می‌ماند | Server / `remote-entry` / `TcpListener` / `settings.address` |
 | **WaterWall listener port on Server B** | پورت Listener سمت Server؛ پورت مقصد Connector در Client نیز دقیقاً همین مقدار است | Server / `remote-entry` / `TcpListener` / `settings.port` و Client / `remote-transport` / `TcpConnector` / `settings.port` |
 
 ### ۳. Server B → Final service — TCP connector
@@ -94,7 +94,7 @@ DESTINATION_SERVICE_ADDRESS:DESTINATION_SERVICE_PORT
 
 | فیلد فرم | نقش در WaterWall | مسیر تنظیمات |
 | --- | --- | --- |
-| **Client listener bind address** | آدرزی که Listener سمت Client برای کاربران یا برنامه‌ها روی آن گوش می‌دهد | Client / `local-entry` / `TcpListener` / `settings.address` |
+| **Client listener bind address** | آدرسی که Listener سمت Client برای کاربران یا برنامه‌ها روی آن گوش می‌دهد | Client / `local-entry` / `TcpListener` / `settings.address` |
 | **Client listener port** | پورت ورودی کاربران یا برنامه‌ها روی سرور Client | Client / `local-entry` / `TcpListener` / `settings.port` |
 
 ### قواعد مهم برای واردکردن مقادیر
