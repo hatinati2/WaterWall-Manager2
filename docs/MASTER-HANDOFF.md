@@ -1013,3 +1013,13 @@ PR in progress: feat/secure-pairing-noise-websocket.
 - The inviter's public key is carried inside the signed code; the UI and docs explicitly require independently comparing the fingerprint through a trusted separate channel.
 - Pairing creates no Core configs, does not import partner packages, does not start/stop Core, and does not modify firewall/network/systemd settings.
 - CI tests use isolated state directories and the local WebSocket test client. They do not prove reachability between two independent Internet hosts. The two-host acceptance runbook remains the separate manual acceptance step.
+
+
+---
+
+## Two-process pairing integration coverage — 2026-12-18
+
+- Extended scripts/tests/two-manager-roundtrip.py so the existing disposable installer smoke test now pairs the real Panel A installed service with a separate Panel B HTTP process over the WebSocket listener.
+- Panel B receives a separately created, mode-0700 Manager state directory owned by the Manager service account. It does not share Panel A's identity key or peer database.
+- The test creates a short-lived invitation on A, previews it on B, proves a wrong independently-entered fingerprint is rejected without connecting, performs the invitation-bound Noise exchange, verifies the reciprocal public peer records and complementary Client/Server roles, and verifies that replaying the invitation is rejected.
+- The existing Core partner import and byte-exact TCP traffic tests continue afterwards. This remains a one-runner loopback integration, not two independent cloud/VPS hosts.

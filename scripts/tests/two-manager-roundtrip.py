@@ -352,8 +352,12 @@ def main() -> None:
 
     second_root = Path(tempfile.mkdtemp(prefix="manager2-second-panel-", dir=state_root))
     runtime_dir = second_root / "core-runtime"
+    pairing_state_dir = second_root / "pairing-state"
     log_path = second_root / "panel-b.log"
     runtime_dir.mkdir(mode=0o700)
+    pairing_state_dir.mkdir(mode=0o700)
+    os.chown(pairing_state_dir, user.pw_uid, user.pw_gid)
+    os.chmod(pairing_state_dir, 0o700)
     (runtime_dir / "logs").mkdir(mode=0o700)
     (runtime_dir / "libs").mkdir(mode=0o700)
     for path in (second_root, runtime_dir, runtime_dir / "logs", runtime_dir / "libs"):
@@ -389,6 +393,7 @@ def main() -> None:
             "WATERWALL_MANAGER2_ADMIN_USERNAME": second_username,
             "WATERWALL_MANAGER2_ADMIN_PASSWORD_HASH": password_hash,
             "WATERWALL_MANAGER2_ALLOWED_HOSTS": "",
+            "WATERWALL_MANAGER2_STATE_DIR": str(pairing_state_dir),
             "WATERWALL_MANAGER2_CORE_RUNTIME_DIR": str(runtime_dir),
             "WATERWALL_MANAGER2_CORE_MANIFEST": str(core_manifest),
             "WATERWALL_MANAGER2_CORE_BINARY": str(core_binary),
@@ -433,6 +438,132 @@ def main() -> None:
             "/api/core/status",
             expected_status=401,
         )
+
+        # Pair the two independent Manager 2 processes over their real WebSocket listeners.
+        invitation = request_json(
+            first_base,
+            first_cookie,
+            first_origin,
+            first_csrf,
+            "/api/pairing/invitations",
+            method="POST",
+            body={
+                "advertised_host": "127.0.0.1",
+                "remote_role": "client",
+            },
+        )
+        invitation_code = invitation.get("code")
+        inviter_id = invitation.get("manager_id")
+        inviter_fingerprint = invitation.get("fingerprint")
+        if (
+            invitation.get("ok") is not True
+            or not isinstance(invitation_code, str)
+            or not invitation_code.startswith("WWM2.")
+            or not isinstance(inviter_id, str)
+            or not isinstance(inviter_fingerprint, str)
+        ):
+            fail("Panel A could not create a valid one-time server-pairing invitation.")
+
+        preview = request_json(
+            second_base,
+            second_cookie,
+            second_origin,
+            second_csrf,
+            "/api/pairing/preview",
+            method="POST",
+            body={"code": invitation_code},
+        )
+        if (
+            preview.get("ok") is not True
+            or preview.get("manager_id") != inviter_id
+            or preview.get("fingerprint") != inviter_fingerprint
+            or preview.get("remote_role") != "client"
+            or "token" in preview
+            or "psk" in preview
+        ):
+            fail("Panel B did not validate the inviter's signed pairing invitation.")
+
+        # A wrong independently-entered fingerprint must not start a network exchange.
+        request_json(
+            second_base,
+            second_cookie,
+            second_origin,
+            second_csrf,
+            "/api/pairing/connect",
+            method="POST",
+            body={
+                "code": invitation_code,
+                "expected_fingerprint": "sha256:" + ("0" * 64),
+            },
+            expected_status=409,
+        )
+
+        paired = request_json(
+            second_base,
+            second_cookie,
+            second_origin,
+            second_csrf,
+            "/api/pairing/connect",
+            method="POST",
+            body={
+                "code": invitation_code,
+                "expected_fingerprint": inviter_fingerprint,
+            },
+        )
+        paired_peer = paired.get("peer")
+        if (
+            paired.get("ok") is not True
+            or not isinstance(paired_peer, dict)
+            or paired_peer.get("manager_id") != inviter_id
+            or paired_peer.get("fingerprint") != inviter_fingerprint
+            or paired_peer.get("local_role") != "client"
+            or paired_peer.get("peer_role") != "server"
+        ):
+            fail("The two Manager processes did not complete the invitation-bound Noise pairing.")
+
+        first_peers = request_json(
+            first_base, first_cookie, first_origin, first_csrf, "/api/pairing/peers"
+        ).get("peers")
+        second_peers = request_json(
+            second_base, second_cookie, second_origin, second_csrf, "/api/pairing/peers"
+        ).get("peers")
+        if (
+            not isinstance(first_peers, list)
+            or len(first_peers) != 1
+            or not isinstance(second_peers, list)
+            or len(second_peers) != 1
+        ):
+            fail("The two Manager processes did not persist one peer identity each.")
+        first_peer = first_peers[0]
+        second_peer = second_peers[0]
+        if (
+            first_peer.get("manager_id") == inviter_id
+            or first_peer.get("local_role") != "server"
+            or first_peer.get("peer_role") != "client"
+            or first_peer.get("fingerprint") == inviter_fingerprint
+            or second_peer.get("manager_id") != inviter_id
+            or second_peer.get("fingerprint") != inviter_fingerprint
+            or second_peer.get("local_role") != "client"
+            or second_peer.get("peer_role") != "server"
+        ):
+            fail("The paired identity records or complementary endpoint roles are inconsistent.")
+
+        # The inviter consumes the code atomically; the exact same bearer code cannot be replayed.
+        replayed = request_json(
+            second_base,
+            second_cookie,
+            second_origin,
+            second_csrf,
+            "/api/pairing/connect",
+            method="POST",
+            body={
+                "code": invitation_code,
+                "expected_fingerprint": inviter_fingerprint,
+            },
+            expected_status=502,
+        )
+        if replayed.get("ok") is True:
+            fail("A consumed one-time pairing invitation was accepted again.")
 
         echo_process = start_echo(echo_port)
         applied = request_json(
@@ -548,8 +679,9 @@ def main() -> None:
 
         print(
             "Two-panel integration passed: separate HTTP processes and sessions, "
-            "partner import, independent Core processes, encrypted TCP payload, "
-            "restart/stop controls, and sanitized diagnostics."
+            "invitation-bound Noise pairing over WebSocket, reciprocal peer identity "
+            "persistence and replay rejection, partner import, independent Core "
+            "processes, encrypted TCP payload, restart/stop controls, and sanitized diagnostics."
         )
     finally:
         if second_cookie and panel_process is not None and panel_process.poll() is None:
