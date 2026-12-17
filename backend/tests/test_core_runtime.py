@@ -237,6 +237,20 @@ class CoreRuntimeTests(unittest.TestCase):
         self.assertEqual((libs / "module.bin").read_bytes(), b"keep core support data")
         self.assertIn("stop", self.control.actions)
 
+    def test_delete_also_removes_a_configured_but_already_stopped_tunnel(self) -> None:
+        self.runtime.apply_pair(self.pair, local_role="client")
+        self.runtime.perform_action("stop")
+        self.assertEqual(self.runtime.status()["runtime_state"], "stopped")
+
+        removed = self.runtime.delete_configuration()
+
+        self.assertTrue(removed["deleted"])
+        self.assertFalse(removed["status"]["configured"])
+        self.assertEqual(removed["status"]["runtime_state"], "not_configured")
+        self.assertEqual(self.control.active_state, "inactive")
+        for filename in ("tunnel.json", "core.json", "peer.json", "runtime-state.json"):
+            self.assertFalse((self.runtime.runtime_dir / filename).exists())
+
     def test_delete_failure_keeps_configuration_and_restores_active_service(self) -> None:
         self.runtime.apply_pair(self.pair, local_role="server")
         runtime_dir = self.runtime.runtime_dir

@@ -682,17 +682,17 @@ function App() {
         </div>
         {coreStatus?.configured && (
           <div className="core-control-actions">
-            <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state === "active"} onClick={() => void runCoreAction("start")}>
+            <button type="button" className="secondary-button" disabled={coreBusy || importBusy || coreStatus.runtime_state === "active"} onClick={() => void runCoreAction("start")}>
               Start
             </button>
-            <button type="button" className="secondary-button" disabled={coreBusy || (coreStatus.service_state !== "active" && !coreStatus.service_enabled)} onClick={() => void runCoreAction("stop")}>
+            <button type="button" className="secondary-button" disabled={coreBusy || importBusy || (coreStatus.service_state !== "active" && !coreStatus.service_enabled)} onClick={() => void runCoreAction("stop")}>
               Stop
             </button>
-            <button type="button" className="secondary-button" disabled={coreBusy || coreStatus.runtime_state === "unavailable"} onClick={() => void runCoreAction("restart")}>
+            <button type="button" className="secondary-button" disabled={coreBusy || importBusy || coreStatus.runtime_state === "unavailable"} onClick={() => void runCoreAction("restart")}>
               Restart
             </button>
             {coreStatus.peer_config_available && (
-              <button type="button" className="secondary-button" disabled={coreBusy} onClick={() => void downloadPeerPackage()}>
+              <button type="button" className="secondary-button" disabled={coreBusy || importBusy} onClick={() => void downloadPeerPackage()}>
                 Download partner package
               </button>
             )}
@@ -722,10 +722,10 @@ function App() {
           {managedTunnelError && <p className="module-catalog-error" role="alert">{managedTunnelError}</p>}
           {managedTunnelNotice && <p className="managed-tunnel-notice" role="status">{managedTunnelNotice}</p>}
           <div className="tunnel-management-actions">
-            <button type="button" className="secondary-button" disabled={coreBusy || building || managedTunnelLoading} onClick={editCurrentTunnel}>
+            <button type="button" className="secondary-button" disabled={coreBusy || importBusy || building || managedTunnelLoading} onClick={editCurrentTunnel}>
               Edit configuration
             </button>
-            <button type="button" className="danger-button" disabled={coreBusy || building} onClick={() => setDeleteConfirmationOpen((open) => !open)}>
+            <button type="button" className="danger-button" disabled={coreBusy || importBusy || building} onClick={() => setDeleteConfirmationOpen((open) => !open)}>
               Remove tunnel from this server
             </button>
           </div>
@@ -736,7 +736,7 @@ function App() {
                 Core will be stopped and this panel's local tunnel files will be removed. The other server's partner endpoint will not be changed; remove it separately from that server's Manager 2 panel.
               </p>
               <div className="tunnel-management-actions">
-                <button type="button" className="danger-button" disabled={coreBusy} onClick={() => void deleteCurrentTunnel()}>
+                <button type="button" className="danger-button" disabled={coreBusy || importBusy} onClick={() => void deleteCurrentTunnel()}>
                   {coreBusy ? "Removing..." : "Confirm removal"}
                 </button>
                 <button type="button" className="secondary-button" disabled={coreBusy} onClick={() => setDeleteConfirmationOpen(false)}>
@@ -1072,7 +1072,7 @@ function App() {
               <input
                 type="file"
                 accept=".json,application/json"
-                disabled={importBusy || building}
+                disabled={importBusy || building || coreBusy}
                 onChange={(event) => void importPeerPackage(event)}
               />
             </label>
