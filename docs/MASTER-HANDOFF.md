@@ -27,11 +27,12 @@ Implemented in the branch:
 - Secret-safe Logs & Diagnostics with manual sanitized export/copy.
 - Persian documentation under `docs/fa/`, linked from root README.
 
-Latest verified CI at branch head `a99589162b7e73028ec316ceb5516b223535ff6f`:
+Latest verified CI at PR head `fb5a7a0643e585b109f766723c2a2bf8b133ce1f`:
 - 59 backend tests passed.
 - Frontend production build passed.
 - Full installer smoke passed, including installation of pinned official Core, authentication, CSRF, private-path routing, diagnostics export and a real isolated two-Core TCP roundtrip.
 - The roundtrip runs two independent official v1.6.4 Core processes on one disposable Ubuntu runner, applies the canonical Recipe pair, transmits binary data through the encrypted TCP chain and verifies byte-for-byte echo. Start, Restart and Stop via the Manager2 API are exercised.
+- GitHub Actions PR run: [50116031534](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50116031534).
 
 Mandatory public panel URL shape: `http://SERVER_IP:PORT/PRIVATE_PATH/`. HTTP is plaintext. The installer explicitly warns and does not change firewall rules; restrict the panel port to trusted source IPs or use a private VPN. The random path is sensitive and Uvicorn access logging is disabled.
 
