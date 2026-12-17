@@ -38,7 +38,7 @@ class CoreRuntimeError(RuntimeError):
 
 def make_peer_package(configs: Mapping[str, Any], *, target_role: str) -> dict[str, Any]:
     """Build the allowlisted package to be imported on the other endpoint."""
-    if target_role not in _ALLOWED_ROLES:
+    if not isinstance(target_role, str) or target_role not in _ALLOWED_ROLES:
         raise CoreRuntimeError("invalid_core_package")
     return {
         "schema_version": 1,
@@ -246,7 +246,10 @@ class CoreRuntime:
     def _atomic_write(self, filename: str, content: bytes) -> None:
         if self.runtime_dir.is_symlink():
             raise CoreRuntimeError("core_apply_failed")
-        self.runtime_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+        try:
+            self.runtime_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+        except OSError:
+            raise CoreRuntimeError("core_apply_failed") from None
         if not self.runtime_dir.is_dir():
             raise CoreRuntimeError("core_apply_failed")
         os.chmod(self.runtime_dir, 0o700)
@@ -310,7 +313,7 @@ class CoreRuntime:
             time.sleep(self.poll_interval)
 
     def apply_pair(self, configs: Mapping[str, Any], *, local_role: str) -> dict[str, Any]:
-        if local_role not in _ALLOWED_ROLES or not isinstance(configs, Mapping):
+        if not isinstance(local_role, str) or local_role not in _ALLOWED_ROLES or not isinstance(configs, Mapping):
             raise CoreRuntimeError("invalid_core_package")
         normalized_configs = {
             side: configs.get(side)
@@ -376,7 +379,7 @@ class CoreRuntime:
         }
 
     def perform_action(self, action: str) -> dict[str, Any]:
-        if action not in {"start", "stop", "restart"}:
+        if not isinstance(action, str) or action not in {"start", "stop", "restart"}:
             raise CoreRuntimeError("core_control_unavailable")
         state = self.status()
         if action in {"start", "restart"} and not state["configured"]:

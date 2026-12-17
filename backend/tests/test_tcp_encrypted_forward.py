@@ -96,6 +96,16 @@ class TcpEncryptedForwardRecipeTests(unittest.TestCase):
                 self.assertIsNone(result["configs"])
                 self.assertTrue(result["errors"])
 
+    def test_rejects_listener_ports_that_need_root_privileges(self) -> None:
+        for field in ("local_port", "server_port"):
+            with self.subTest(field=field):
+                request = dict(self.request)
+                request[field] = 443
+                result = self.build(request)
+                self.assertFalse(result["ok"])
+                self.assertIsNone(result["configs"])
+                self.assertIn("invalid_port", {issue["code"] for issue in result["errors"]})
+
     def test_rejects_wildcard_connector_destinations(self) -> None:
         for field, value in (
             ("server_address", "0.0.0.0"),
