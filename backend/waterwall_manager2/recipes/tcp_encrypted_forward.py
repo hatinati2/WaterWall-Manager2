@@ -256,7 +256,7 @@ def build_tcp_encrypted_forward(
     password_factory: Callable[[int], str] = secrets.token_urlsafe,
     salt_factory: Callable[[int], str] = secrets.token_hex,
 ) -> dict[str, Any]:
-    """Build an encrypted TCP forwarding pair from five user-level fields.
+    """Build an encrypted TCP forwarding pair from seven user-entered endpoint values.
 
     Required request fields:
       - local_port: local TCP port on the source machine
