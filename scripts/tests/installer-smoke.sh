@@ -101,7 +101,8 @@ listener.bind(("0.0.0.0", 0))
 listener.listen(1)
 with open(sys.argv[1], "w", encoding="ascii") as output:
     output.write(str(listener.getsockname()[1]))
-time.sleep(180)
+while True:
+    time.sleep(3600)
 PY
 port_holder_pid=$!
 for _ in $(seq 1 50); do
@@ -113,10 +114,11 @@ done
   exit 1
 }
 occupied_port="$(cat "$LOG_DIR/occupied-port")"
+source "$REPO_ROOT/scripts/lib/panel-port.sh"
 port="$(python3 - "$occupied_port" <<'PY'
 import socket, sys
 blocked = int(sys.argv[1])
-for _ in range(20):
+for _ in range(200):
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     probe.bind(("0.0.0.0", 0))
     candidate = probe.getsockname()[1]
@@ -125,9 +127,13 @@ for _ in range(20):
         print(candidate)
         break
 else:
-    raise SystemExit("Could not allocate a free panel port.")
+    raise SystemExit("Could not allocate a free candidate panel port.")
 PY
 )"
+wwm2_panel_http_port_available "$port" || {
+  printf '%s\n' "The installer smoke test did not obtain a free panel port." >&2
+  exit 1
+}
 password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
 admin_user="ci-admin"
 install_branch="${WATERWALL_MANAGER2_INSTALL_BRANCH:-main}"
