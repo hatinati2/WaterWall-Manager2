@@ -81,6 +81,10 @@ Useful upstream pages:
 - https://radkesvat.github.io/WaterWall-Docs/docs/noderefs/TcpListener
 - https://radkesvat.github.io/WaterWall-Docs/docs/noderefs/TcpConnector
 
+## Runtime permissions
+
+The current recipe uses ordinary TCP listener/connector nodes and listener ports 1024 or higher, so its Core service does not need root. WaterWall does not require root for every possible chain: binding below port 1024 may require root or `CAP_NET_BIND_SERVICE`, while packet-level nodes such as `TunDevice` can require additional privileges. Any future recipe must declare and test its own privilege requirements; do not grant them to every Core process by default.
+
 ## Local test command
 
 From the repository root:
