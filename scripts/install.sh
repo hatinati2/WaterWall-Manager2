@@ -23,16 +23,17 @@ readonly CORE_MANIFEST="${CORE_DIR}/manifest.json"
 readonly CORE_SERVICE_NAME="waterwall-manager2-core.service"
 readonly CORE_SERVICE_FILE="/etc/systemd/system/${CORE_SERVICE_NAME}"
 readonly CORE_RUNTIME_DIR="${STATE_DIR}/core-runtime"
-readonly CORE_CONTROL_HELPER="/usr/local/libexec/waterwall-manager2-core-control"
-readonly SUDOERS_FILE="/etc/sudoers.d/waterwall-manager2-core"
+readonly CORE_CONTROL_SERVICE_NAME="waterwall-manager2-core-control.service"
+readonly CORE_CONTROL_SERVICE_FILE="/etc/systemd/system/${CORE_CONTROL_SERVICE_NAME}"
+readonly CORE_CONTROL_DAEMON="/usr/local/libexec/waterwall-manager2-core-control.py"
 
 INSTALL_COMMITTED=0
 INSTALL_ROOT_CREATED=0
 INSTALL_ACCOUNT_CREATED=0
 INSTALL_SERVICE_CREATED=0
 INSTALL_CORE_SERVICE_CREATED=0
-INSTALL_CORE_HELPER_CREATED=0
-INSTALL_SUDOERS_CREATED=0
+INSTALL_CORE_CONTROL_SERVICE_CREATED=0
+INSTALL_CORE_CONTROL_DAEMON_CREATED=0
 INSTALL_ENV_DIR_CREATED=0
 TEMP_CLONE=""
 
@@ -55,11 +56,13 @@ cleanup_on_error() {
       rm -f -- "$CORE_SERVICE_FILE" || status=1
       systemctl daemon-reload >/dev/null 2>&1 || status=1
     fi
-    if (( INSTALL_SUDOERS_CREATED == 1 )); then
-      rm -f -- "$SUDOERS_FILE" || status=1
+    if (( INSTALL_CORE_CONTROL_SERVICE_CREATED == 1 )); then
+      systemctl disable --now "$CORE_CONTROL_SERVICE_NAME" >/dev/null 2>&1 || true
+      rm -f -- "$CORE_CONTROL_SERVICE_FILE" || status=1
+      systemctl daemon-reload >/dev/null 2>&1 || status=1
     fi
-    if (( INSTALL_CORE_HELPER_CREATED == 1 )); then
-      rm -f -- "$CORE_CONTROL_HELPER" || status=1
+    if (( INSTALL_CORE_CONTROL_DAEMON_CREATED == 1 )); then
+      rm -f -- "$CORE_CONTROL_DAEMON" || status=1
     fi
     if (( INSTALL_ENV_DIR_CREATED == 1 )) && [[ -d "$ENV_DIR" && ! -L "$ENV_DIR" ]]; then
       rm -f -- "$ENV_FILE" || status=1
@@ -93,7 +96,7 @@ source /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || die "This installer currently supports Ubuntu 24.04 or newer only."
 dpkg --compare-versions "${VERSION_ID:-0}" ge "24.04" || die "Ubuntu 24.04 or newer is required."
 
-for command_name in git python3 node npm systemctl getent useradd userdel groupdel install mkdir rmdir id stat chown chmod runuser curl dpkg seq sha256sum uname sudo visudo; do
+for command_name in git python3 node npm systemctl getent useradd userdel groupdel install mkdir rmdir id stat chown chmod runuser curl dpkg seq sha256sum uname; do
   command -v "$command_name" >/dev/null 2>&1 || die "$command_name is required. Install it before running this installer."
 done
 
@@ -106,8 +109,8 @@ python3 -m venv --help >/dev/null 2>&1 || die "Python venv support is required."
 [[ ! -e "$ENV_DIR" && ! -L "$ENV_DIR" ]] || die "$ENV_DIR already exists. The installer will not overwrite existing panel settings."
 [[ ! -e "$SERVICE_FILE" && ! -L "$SERVICE_FILE" ]] || die "$SERVICE_FILE already exists. The installer will not replace an existing service."
 [[ ! -e "$CORE_SERVICE_FILE" && ! -L "$CORE_SERVICE_FILE" ]] || die "$CORE_SERVICE_FILE already exists. The installer will not replace an existing Core service."
-[[ ! -e "$CORE_CONTROL_HELPER" && ! -L "$CORE_CONTROL_HELPER" ]] || die "$CORE_CONTROL_HELPER already exists. The installer will not replace an existing control helper."
-[[ ! -e "$SUDOERS_FILE" && ! -L "$SUDOERS_FILE" ]] || die "$SUDOERS_FILE already exists. The installer will not replace existing sudo permissions."
+[[ ! -e "$CORE_CONTROL_SERVICE_FILE" && ! -L "$CORE_CONTROL_SERVICE_FILE" ]] || die "$CORE_CONTROL_SERVICE_FILE already exists. The installer will not replace an existing control service."
+[[ ! -e "$CORE_CONTROL_DAEMON" && ! -L "$CORE_CONTROL_DAEMON" ]] || die "$CORE_CONTROL_DAEMON already exists. The installer will not replace an existing controller."
 ! getent passwd "$ACCOUNT_NAME" >/dev/null 2>&1 || die "The $ACCOUNT_NAME account already exists. The installer will not adopt it."
 ! getent group "$ACCOUNT_NAME" >/dev/null 2>&1 || die "The $ACCOUNT_NAME group already exists. The installer will not adopt it."
 
@@ -177,8 +180,8 @@ install -d -o "$ACCOUNT_NAME" -g "$ACCOUNT_NAME" -m 0700 "$CORE_RUNTIME_DIR"
 install -d -o "$ACCOUNT_NAME" -g "$ACCOUNT_NAME" -m 0700 "$CORE_RUNTIME_DIR/logs" "$CORE_RUNTIME_DIR/libs"
 
 install -d -o root -g root -m 0755 /usr/local/libexec
-install -o root -g root -m 0755 "$SOURCE_DIR/scripts/core-control.sh" "$CORE_CONTROL_HELPER"
-INSTALL_CORE_HELPER_CREATED=1
+install -o root -g root -m 0755 "$SOURCE_DIR/scripts/core-control-daemon.py" "$CORE_CONTROL_DAEMON"
+INSTALL_CORE_CONTROL_DAEMON_CREATED=1
 
 cat >"$CORE_SERVICE_FILE" <<EOF
 [Unit]
@@ -218,14 +221,45 @@ EOF
 chmod 0644 "$CORE_SERVICE_FILE"
 INSTALL_CORE_SERVICE_CREATED=1
 
-sudoers_temp="$(mktemp /tmp/waterwall-manager2-core-sudoers.XXXXXX)"
-printf '%s ALL=(root) NOPASSWD: %s\n' "$ACCOUNT_NAME" "$CORE_CONTROL_HELPER" >"$sudoers_temp"
-visudo -cf "$sudoers_temp" >/dev/null || die "Could not validate restricted Core control permissions."
-install -o root -g root -m 0440 "$sudoers_temp" "$SUDOERS_FILE"
-rm -f -- "$sudoers_temp"
-INSTALL_SUDOERS_CREATED=1
+cat >"$CORE_CONTROL_SERVICE_FILE" <<EOF
+[Unit]
+Description=Restricted WaterWall Manager 2 Core control broker
+After=local-fs.target
+Before=waterwall-manager2.service
+
+[Service]
+Type=simple
+User=root
+Group=$ACCOUNT_NAME
+ExecStart=/usr/bin/python3 $CORE_CONTROL_DAEMON
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+UMask=0007
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX
+RuntimeDirectory=waterwall-manager2
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=/run/waterwall-manager2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+chmod 0644 "$CORE_CONTROL_SERVICE_FILE"
+INSTALL_CORE_CONTROL_SERVICE_CREATED=1
 
 systemctl daemon-reload
+systemctl enable --now "$CORE_CONTROL_SERVICE_NAME" || die "Could not start the restricted Core control service."
 log "Creating the isolated Python environment."
 python3 -m venv "$VENV_DIR"
 "$VENV_DIR/bin/python" -m pip install --upgrade pip
@@ -251,8 +285,8 @@ log "Installing the systemd service."
 cat >"$SERVICE_FILE" <<EOF
 [Unit]
 Description=WaterWall Manager 2 HTTP Panel
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target waterwall-manager2-core-control.service
+After=network-online.target waterwall-manager2-core-control.service
 
 [Service]
 Type=simple

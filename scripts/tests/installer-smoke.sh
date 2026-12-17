@@ -14,8 +14,9 @@ readonly SERVICE_FILE="/etc/systemd/system/waterwall-manager2.service"
 readonly CORE_BINARY="/opt/waterwall-manager2/core/Waterwall"
 readonly CORE_MANIFEST="/opt/waterwall-manager2/core/manifest.json"
 readonly CORE_SERVICE_FILE="/etc/systemd/system/waterwall-manager2-core.service"
-readonly CORE_CONTROL_HELPER="/usr/local/libexec/waterwall-manager2-core-control"
-readonly CORE_SUDOERS_FILE="/etc/sudoers.d/waterwall-manager2-core"
+readonly CORE_CONTROL_DAEMON="/usr/local/libexec/waterwall-manager2-core-control.py"
+readonly CORE_CONTROL_SERVICE_FILE="/etc/systemd/system/waterwall-manager2-core-control.service"
+readonly CORE_CONTROL_SOCKET="/run/waterwall-manager2/core-control.sock"
 readonly ACCOUNT_NAME="waterwall-manager2"
 readonly STATE_DIR="/var/lib/waterwall-manager2"
 readonly REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -59,7 +60,8 @@ cleanup() {
     fi
   fi
   systemctl disable --now waterwall-manager2-core.service >/dev/null 2>&1 || true
-  rm -f -- "$CORE_SERVICE_FILE" "$CORE_CONTROL_HELPER" "$CORE_SUDOERS_FILE"
+  systemctl disable --now waterwall-manager2-core-control.service >/dev/null 2>&1 || true
+  rm -f -- "$CORE_SERVICE_FILE" "$CORE_CONTROL_SERVICE_FILE" "$CORE_CONTROL_DAEMON"
   systemctl disable --now waterwall-manager2.service >/dev/null 2>&1 || true
   rm -f -- "$SERVICE_FILE"
   systemctl daemon-reload >/dev/null 2>&1 || true
@@ -103,9 +105,11 @@ assert len(manifest["sha256"]) == 64
 PY
 systemctl is-active --quiet waterwall-manager2.service
 systemctl is-enabled --quiet waterwall-manager2.service
-[[ -f "$CORE_SERVICE_FILE" && -x "$CORE_CONTROL_HELPER" && -r "$CORE_SUDOERS_FILE" ]]
-visudo -cf "$CORE_SUDOERS_FILE" >/dev/null
+[[ -f "$CORE_SERVICE_FILE" && -r "$CORE_CONTROL_DAEMON" && -f "$CORE_CONTROL_SERVICE_FILE" ]]
+[[ -S "$CORE_CONTROL_SOCKET" ]]
+[[ "$(stat -c '%a' "$CORE_CONTROL_SOCKET")" == "660" ]]
 grep -q "ReadWritePaths=$STATE_DIR/core-runtime" "$CORE_SERVICE_FILE"
+systemctl is-active --quiet waterwall-manager2-core-control.service
 ! systemctl is-active --quiet waterwall-manager2-core.service
 
 CURRENT_STAGE="private panel path parsing"

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
+import socket
 import tempfile
 import time
 from collections.abc import Callable, Mapping
@@ -22,7 +22,7 @@ from waterwall_manager2.recipes.tcp_encrypted_forward import (
 )
 
 CORE_SERVICE_NAME = "waterwall-manager2-core.service"
-CORE_UNIT_CONTROL = "/usr/local/libexec/waterwall-manager2-core-control"
+CORE_CONTROL_SOCKET = "/run/waterwall-manager2/core-control.sock"
 CORE_RUNTIME_DEFAULT = Path("/var/lib/waterwall-manager2/core-runtime")
 _ALLOWED_ROLES = frozenset({"client", "server"})
 _ALLOWED_PACKAGE_KEYS = frozenset({"schema_version", "recipe", "target_role", "configs"})
@@ -155,28 +155,45 @@ class CoreRuntime:
 
     @staticmethod
     def _run_control(action: str) -> dict[str, str] | None:
-        if action not in {"status", "start", "stop", "restart"}:
+        if not isinstance(action, str) or action not in {"status", "start", "stop", "restart"}:
             raise CoreRuntimeError("core_control_unavailable")
+        socket_path = os.environ.get(
+            "WATERWALL_MANAGER2_CORE_CONTROL_SOCKET",
+            CORE_CONTROL_SOCKET,
+        )
         try:
-            result = subprocess.run(
-                ["/usr/bin/sudo", "-n", CORE_UNIT_CONTROL, action],
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=25,
-            )
-        except (OSError, subprocess.TimeoutExpired):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+                connection.settimeout(10)
+                connection.connect(socket_path)
+                connection.sendall(json.dumps({"action": action}).encode("ascii") + b"\\n")
+                response = bytearray()
+                while len(response) <= 4096 and b"\\n" not in response:
+                    chunk = connection.recv(512)
+                    if not chunk:
+                        break
+                    response.extend(chunk)
+        except (OSError, TimeoutError):
             raise CoreRuntimeError("core_control_unavailable") from None
 
-        if action == "status":
-            if result.returncode != 0:
-                return {"active_state": "unavailable", "unit_state": "unknown"}
-            parts = result.stdout.strip().split("|", 1)
-            if len(parts) != 2:
-                return {"active_state": "unavailable", "unit_state": "unknown"}
-            return {"active_state": parts[0], "unit_state": parts[1]}
+        if len(response) > 4096 or b"\\n" not in response:
+            raise CoreRuntimeError("core_control_unavailable")
+        try:
+            payload = json.loads(bytes(response).split(b"\\n", 1)[0])
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise CoreRuntimeError("core_control_unavailable") from None
+        if not isinstance(payload, dict) or type(payload.get("ok")) is not bool:
+            raise CoreRuntimeError("core_control_unavailable")
 
-        if result.returncode != 0:
+        if action == "status":
+            if payload["ok"] is not True:
+                return {"active_state": "unavailable", "unit_state": "unknown"}
+            active = payload.get("active_state")
+            enabled = payload.get("unit_state")
+            if not isinstance(active, str) or not isinstance(enabled, str):
+                raise CoreRuntimeError("core_control_unavailable")
+            return {"active_state": active, "unit_state": enabled}
+
+        if payload["ok"] is not True:
             codes = {
                 "start": "core_start_failed",
                 "stop": "core_stop_failed",
