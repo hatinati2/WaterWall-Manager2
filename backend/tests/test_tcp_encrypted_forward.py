@@ -102,6 +102,7 @@ class TcpEncryptedForwardRecipeTests(unittest.TestCase):
             ("server_address", "::"),
             ("destination_address", "0.0.0.0"),
             ("destination_address", "::"),
+            ("server_address", "::ffff:0.0.0.0"),
         ):
             with self.subTest(field=field, value=value):
                 request = dict(self.request)
