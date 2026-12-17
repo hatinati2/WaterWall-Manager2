@@ -1,6 +1,6 @@
 # Local Development and Panel Deployment
 
-Manager 2 currently includes a local development panel and an Ubuntu installer for a path-mounted HTTP panel. The installer does not install or manage the official WaterWall Core.
+Manager 2 includes a local development panel and an Ubuntu installer for a path-mounted HTTP panel. The installer provisions the panel and the official WaterWall Core v1.6.4 in one run.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ On supported Ubuntu systems, run:
 curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/install.sh | sudo bash
 ~~~
 
-The installer checks required tools, asks for an unused TCP port, provisions one administrator account, generates a random path and session signing secret, builds the frontend, installs the backend into a virtual environment, creates a restricted systemd service, and checks its local health endpoint.
+The installer checks required tools, downloads the pinned official WaterWall Core v1.6.4 release for Linux x64 or ARM64, verifies its published SHA-256 digest and executable version, then provisions one administrator account, generates a random path and session signing secret, builds the frontend, installs the backend into a virtual environment, creates a restricted systemd panel service, and checks its local health endpoint. Core and panel are installed in the same run.
 
 To install a specific branch:
 
@@ -65,7 +65,7 @@ To install a specific branch:
 curl -fsSL https://raw.githubusercontent.com/hatinati2/WaterWall-Manager2/main/scripts/install.sh | sudo env WATERWALL_MANAGER2_INSTALL_BRANCH=feat/first-tcp-encrypted-forward-recipe bash
 ~~~
 
-The installer does not install operating-system packages, modify firewall rules, open ports, change routes, modify sysctl or network interfaces, install WaterWall Core, or alter existing WaterWall services.
+The installer does not install operating-system packages, modify firewall rules, open ports, change routes, modify sysctl or network interfaces, create or activate a tunnel, or alter existing unrelated WaterWall services. The pinned Core binary is installed under /opt/waterwall-manager2/core and is not yet started or configured by this preview.
 
 ## HTTP security requirements
 
@@ -104,10 +104,10 @@ HTTP access logging is disabled to avoid recording the private URL path. Applica
 
 ## Not yet implemented or proven
 
-- Automatic remote Core installation or deployment.
-- Exact installed-Core capability inspection.
+- Core runtime configuration, service lifecycle management, and remote endpoint deployment from the panel.
+- Exact generated-config acceptance by the installed Core binary.
 - Exact-binary configuration acceptance.
-- Real service startup, protocol handshake, application traffic, health, rollback, or performance tests.
+- Core runtime startup, protocol handshake, application traffic, health, rollback, or performance tests.
 - Persistent diagnostic history; current events are held in memory.
 - Automatic remote support-report submission.
 - Multi-user authentication and role management.

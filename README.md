@@ -46,7 +46,8 @@ The active development branch now contains a first working vertical slice:
 - A FastAPI panel API mounted beneath a single installer-generated private URL path.
 - An English-only, left-to-right React/Vite panel with administrator login, a beginner Wizard, and a **Logs & Diagnostics** section.
 - A bounded, structured, secret-safe diagnostic event store with severity filters and sanitized report copy/download.
-- An Ubuntu 24.04+ installer that selects a free HTTP port, provisions one administrator, generates the private URL path, builds the panel, and creates a restricted systemd service.
+- An Ubuntu 24.04+ installer that installs the English-only panel and official WaterWall Core together. It pins Core v1.6.4, supports Linux x64 and ARM64, verifies the official SHA-256 digest and executable version, then creates the restricted panel service.
+- An authenticated Core status card/API that displays the verified local release and architecture; the current preview does not yet activate a generated tunnel.
 - Persian installation and operating guides under `docs/fa/`, linked above from this README.
 
 **Required panel URL:**
@@ -57,14 +58,14 @@ http://SERVER_IP:PORT/PRIVATE_PATH/
 
 No domain or DNS record is required. The installer prints the actual address and administrator username at the end of installation. Keep the generated path private.
 
-The latest GitHub Actions run passed **40 backend tests**, the frontend production build, and the installer shell syntax check. See [CI run](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50082554579).
+CI results are attached to [Draft PR #1](https://github.com/hatinati2/WaterWall-Manager2/pull/1) and the [GitHub Actions workflow](https://github.com/hatinati2/WaterWall-Manager2/actions/workflows/unit-tests.yml).
 
 See [Local Development and Panel Deployment](docs/DEVELOPMENT.md) for running the development preview and installing the current panel branch.
 
 ### Important limitations
 
-This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules or install/manage the official WaterWall Core.
+This is a development preview, not a production-qualified networking manager. The HTTP panel does not encrypt passwords or session cookies in transit; restrict its TCP port to trusted source IPs or use a private VPN. The installer does not open firewall rules or activate a tunnel. The official Core binary is installed beside the panel in the same installer run; live Core configuration/deployment remains a separate release gate.
 
-The current Recipe generates two configurations in memory and lets the user download them. It does not install them on VPSs or start a tunnel. Exact installed-Core capability checks, exact-binary configuration acceptance, real service startup, protocol handshake, application traffic, health, rollback and performance have not been tested.
+The current Recipe generates two configurations in memory and lets the user download them. It does not install them on VPSs or start a tunnel. The installer verifies the Core release archive SHA-256 and executable version. Exact generated-config acceptance by that binary, managed Core service startup, protocol handshake, application traffic, health, rollback and performance have not been tested.
 
 Diagnostics are in-memory and cleared when the API restarts. Support reports are copied or downloaded by the user; no automatic remote support upload exists. Installer upgrade/uninstall automation, persistent logs, Agents and live deployment remain future work.
