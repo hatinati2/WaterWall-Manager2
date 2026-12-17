@@ -155,11 +155,6 @@ log "Downloading the Manager 2 application source (branch: $UPDATE_BRANCH)."
 git clone --quiet --depth 1 --branch "$UPDATE_BRANCH" "$REPOSITORY_URL" "$UPDATE_WORK_DIR/source" || die "Could not download the selected application branch."
 [[ -f "$UPDATE_WORK_DIR/source/backend/requirements.txt" && -f "$UPDATE_WORK_DIR/source/frontend/package.json" ]] || die "The downloaded branch does not contain a valid Manager 2 application."
 
-log "Preparing an isolated Python environment."
-python3 -m venv "$UPDATE_WORK_DIR/venv"
-"$UPDATE_WORK_DIR/venv/bin/python" -m pip install --upgrade pip
-"$UPDATE_WORK_DIR/venv/bin/python" -m pip install -r "$UPDATE_WORK_DIR/source/backend/requirements.txt"
-
 log "Building the English panel."
 chown -R "$ACCOUNT_NAME:$ACCOUNT_NAME" "$UPDATE_WORK_DIR/source"
 runuser -u "$ACCOUNT_NAME" -- bash -c 'cd "$1/frontend" && npm install --no-audit --no-fund && npm run build' _ "$UPDATE_WORK_DIR/source"
@@ -176,10 +171,20 @@ mv -- "$SOURCE_DIR" "$UPDATE_WORK_DIR/source.previous"
 SOURCE_BACKED_UP=1
 mv -- "$VENV_DIR" "$UPDATE_WORK_DIR/venv.previous"
 VENV_BACKED_UP=1
+
+# Build the venv at its final absolute path. Python venv script shebangs are
+# path-specific, so the environment must not be built in a temporary directory
+# and then moved into place.
+mkdir -m 0755 "$VENV_DIR"
+NEW_VENV_INSTALLED=1
+python3 -m venv "$VENV_DIR"
+"$VENV_DIR/bin/python" -m pip install --upgrade pip
+"$VENV_DIR/bin/python" -m pip install -r "$UPDATE_WORK_DIR/source/backend/requirements.txt"
+chown -R root:"$ACCOUNT_NAME" "$VENV_DIR"
+chmod -R g+rX,o-rwx "$VENV_DIR"
+
 mv -- "$UPDATE_WORK_DIR/source" "$SOURCE_DIR"
 NEW_SOURCE_INSTALLED=1
-mv -- "$UPDATE_WORK_DIR/venv" "$VENV_DIR"
-NEW_VENV_INSTALLED=1
 
 if (( PANEL_WAS_ACTIVE == 1 )); then
   systemctl start "$SERVICE_NAME"
