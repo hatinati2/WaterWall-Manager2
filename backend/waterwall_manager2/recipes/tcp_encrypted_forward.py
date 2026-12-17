@@ -259,11 +259,13 @@ def build_tcp_encrypted_forward(
     """Build an encrypted TCP forwarding pair from seven user-entered endpoint values.
 
     Required request fields:
-      - local_port: local TCP port on the source machine
+      - local_port: public-facing TCP port on the source Client server
+      - client_listen_address: local IP address to bind on the Client server
       - server_address: reachable public IP/hostname of the destination machine
-      - server_port: TCP port exposed by the destination WaterWall listener
-      - destination_address: service address as seen from the destination machine
-      - destination_port: final TCP service port
+      - server_listen_address: local IP address to bind on the destination WaterWall listener
+      - server_port: TCP transport port exposed by the destination WaterWall listener
+      - destination_address: concrete service IP/hostname reachable from the destination machine
+      - destination_port: final TCP service port (may equal local_port)
 
     Both endpoint listener bind addresses are explicit user inputs. Use a
     wildcard address to listen on all interfaces or a specific local IP to
