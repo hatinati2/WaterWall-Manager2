@@ -182,7 +182,7 @@ class UdpEncryptedForwardRecipeTests(unittest.TestCase):
         self.assertTrue(validate_recipe_pair(RECIPE_ID, pair))
 
         changed = copy.deepcopy(pair)
-        changed["server"]["nodes"][2]["settings"]["port"] += 1
+        changed["server"]["nodes"][0]["settings"]["port"] += 1
         self.assertFalse(validate_udp_encrypted_forward_pair(changed))
         self.assertFalse(validate_recipe_pair(RECIPE_ID, changed))
 
