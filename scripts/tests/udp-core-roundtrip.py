@@ -12,7 +12,6 @@ import json
 import os
 import pwd
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -284,8 +283,6 @@ def main() -> None:
     origin = str(session["origin"])
     csrf = str(session["csrf_token"])
     cookie_header = load_cookie_header(cookie_path)
-    user = pwd.getpwnam(account)
-
     used_ports: set[int] = set()
 
     def unique_port(bind_host: str) -> int:
@@ -400,10 +397,8 @@ def main() -> None:
 
         verify_datagrams(client_port)
 
-        restarted_client = False
         if client_process.poll() is not None:
             fail("The partner UDP Client Core exited after the datagram roundtrip.")
-        restarted_client = True
 
         stopped = api_request(
             base_url,
