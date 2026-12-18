@@ -2,23 +2,32 @@
 
 این فهرست، مدل‌های محصولی Manager 2 را از قابلیت‌های خام WaterWall Core جدا می‌کند. وجود یک Node در Core به معنی آماده بودن یک سناریو در Manager 2 نیست؛ هر مدل باید Recipe مستقل، زوج کانفیگ معتبر، بررسی منبع رسمی، تست و آموزش نصب و بهره‌برداری داشته باشد.
 
-## مدل‌های آماده در موتور فعلی
+## مدل‌های آماده در شاخه main
 
 | مدل | وضعیت در Manager 2 | آموزش |
 | --- | --- | --- |
-| انتقال رمزگذاری‌شده سرویس TCP بین دو سرور | موتور Recipe، API، Wizard، پنل HTTP با مسیر خصوصی و نصب‌کننده Ubuntu در شاخه توسعه موجود؛ تست runtime و انتشار عمومی هنوز انجام نشده | [مشاهده آموزش](tcp-encrypted-forwarding.md) |
+| انتقال رمزگذاری‌شده سرویس TCP بین دو سرور | Recipe اجرایی و نسخه‌دار؛ تولید زوج Client/Server، اعتبارسنجی Partner package و تست عبور payload در CI روی loopback | [مشاهده آموزش](tcp-encrypted-forwarding.md) |
+| انتقال TCP رمزگذاری‌شده با Multiplexing (Mux) | Recipe اجرایی و نسخه‌دار؛ ترکیب Mux و Encryption با زوج Client/Server و تست Core با payload باینری در CI روی loopback | [مشاهده آموزش](tcp-mux-encrypted-forwarding.md) |
+
+این دو Recipe در Core رسمی v1.6.4 بررسی شده‌اند. تست CI، عبور واقعی payload در محیط ایزوله را بررسی می‌کند؛ این موضوع به معنی آزمون دو VPS مستقل یا آمادگی Production نیست.
+
+## قابلیت‌های Core که یکپارچه‌سازی Manager 2 آن‌ها در انتظار است
+
+| قابلیت | وضعیت |
+| --- | --- |
+| TLS | Core دارای TlsClient و TlsServer است؛ مدیریت امن گواهی و کلید خصوصی، ذخیره‌سازی، Backup و انتقال امن بین دو سمت هنوز در Manager 2 تکمیل نشده است. |
+| Half-Duplex | Core دارای HalfDuplexClient و HalfDuplexServer است؛ مدل‌سازی و اعتبارسنجی دو مسیر مستقل Upload/Download و ارجاع‌های زوج Server هنوز تکمیل نشده است. |
 
 ## مدل‌های برنامه‌ریزی‌شده
 
 | مدل | وضعیت |
 | --- | --- |
-| انتقال ساده TCP بدون رمزگذاری | برنامه‌ریزی‌شده؛ تا زمان انتشار هشدار روشن درباره رمزنگاری‌نشدن لازم است |
+| انتقال ساده TCP بدون رمزگذاری | برنامه‌ریزی‌شده؛ نیازمند هشدار روشن درباره رمزنگاری‌نشدن |
 | خروجی اینترنت از طریق Proxy روی سرور دوم | برنامه‌ریزی‌شده |
 | اتصال معکوس TCP | برنامه‌ریزی‌شده |
 | انتقال UDP | برنامه‌ریزی‌شده؛ به Recipe مستقل با حامل و محدودیت‌های دقیق UDP نیاز دارد |
 | اتصال شبکه به شبکه با WireGuard | برنامه‌ریزی‌شده؛ نیازمند بررسی جداگانه Packet، کلیدها و مجوزهای سیستم‌عامل |
 | تونل چندمسیره | برنامه‌ریزی‌شده |
-| تونل Half-Duplex | برنامه‌ریزی‌شده |
 
 این‌ها وعده پشتیبانی فعلی نیستند. آموزش اجرایی هر مورد فقط پس از تکمیل Recipe و تست مربوط به همان مدل اضافه خواهد شد.
 
@@ -35,10 +44,3 @@
 7. انتشار آموزش فارسی شامل نصب، پیکربندی، اجرا، تست، عیب‌یابی، محدودیت‌ها و بازگشت امن.
 
 به‌هیچ‌وجه صرفاً به دلیل وجود یک ترکیب نظری از Nodeها، یک مدل در پنل فعال نمی‌شود.
-
-
-## Available in Manager 2
-
-- [Encrypted TCP forwarding](tcp-encrypted-forwarding.md) — Ready.
-- [Encrypted TCP forwarding with Mux](tcp-mux-encrypted-forwarding.md) — Ready in the modular recipe engine; Core roundtrip CI validation runs on pull requests.
-- TLS and Half-Duplex modules — Core-supported building blocks; Manager 2 integration is pending.
