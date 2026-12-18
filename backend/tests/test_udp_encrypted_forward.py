@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import copy
+import tempfile
 import unittest
+
+from waterwall_manager2.core_runtime import CoreRuntime
 
 from waterwall_manager2.recipes.registry import (
     build_recipe,
@@ -193,6 +196,48 @@ class UdpEncryptedForwardRecipeTests(unittest.TestCase):
         changed = copy.deepcopy(pair)
         changed["server"]["nodes"][0]["type"] = "TcpListener"
         self.assertFalse(validate_udp_encrypted_forward_pair(changed))
+
+    def test_core_runtime_applies_the_canonical_udp_pair(self) -> None:
+        built = self.build()
+        configs = {
+            side: built["configs"][side]["config"]
+            for side in ("client", "server")
+        }
+        state = {"active": False, "enabled": False}
+
+        def control(action: str):
+            if action == "status":
+                return {
+                    "active_state": "active" if state["active"] else "inactive",
+                    "unit_state": "enabled" if state["enabled"] else "disabled",
+                }
+            if action in {"start", "restart"}:
+                state.update(active=True, enabled=True)
+                return None
+            if action == "stop":
+                state.update(active=False, enabled=False)
+                return None
+            raise AssertionError(action)
+
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = CoreRuntime(
+                runtime_dir=directory,
+                control_runner=control,
+                wait_timeout=0.1,
+                poll_interval=0.001,
+            )
+            applied = runtime.apply_pair(
+                configs,
+                local_role="client",
+                recipe_id=RECIPE_ID,
+            )
+            self.assertEqual(applied["local_role"], "client")
+            self.assertEqual(applied["peer_package"]["recipe"], {
+                "id": RECIPE_ID,
+                "version": RECIPE_VERSION,
+            })
+            self.assertTrue(applied["status"]["configured"])
+            self.assertEqual(applied["status"]["runtime_state"], "active")
 
     def test_recipe_is_allowlisted_for_the_udp_goal_and_pinned_core(self) -> None:
         self.assertEqual(resolve_goal(GOAL_ID), (RECIPE_ID,))
