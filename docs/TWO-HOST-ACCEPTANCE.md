@@ -41,7 +41,7 @@ A successful pairing records only public Manager identities and endpoint-role me
 
 **One-time behavior:** a successfully used invitation cannot be replayed. A failed fingerprint confirmation does not consume the invitation. If an invitation expires or a pairing attempt fails after the secure exchange begins, create a fresh invitation on Server A and use a new code.
 
-**Current lifecycle limitation:** this release has no panel action to forget/unpair a saved peer identity. Use disposable hosts and restore/destroy their snapshots after the acceptance test rather than reusing a test-paired host as a clean production installation.
+**Current peer lifecycle:** the **Paired servers** list provides **Forget on this server**. It removes only the selected remote public identity from the local installation. It does not notify the other Manager; repeat the action in both panels to clear both records. Forget does not stop Core or remove a tunnel. Use **Current tunnel → Remove tunnel from this server** separately on each side when cleaning up the test.
 
 ## Prepare a loopback-only test service on Server B
 
@@ -121,7 +121,8 @@ The panel's active service state is not, by itself, proof of application traffic
 2. Remove the local tunnel from Server B's panel.
 3. Stop the temporary echo service with Ctrl+C.
 4. Delete the transferred partner-package file from both hosts and from any temporary transfer location.
-5. Confirm that the selected test listeners are no longer active.
+5. In Server A, select **Forget on this server** for Server B, then repeat in Server B for Server A. Confirm that both **Paired servers** lists are empty.
+6. Confirm that the selected test listeners are no longer active.
 
 ## Record the result
 
