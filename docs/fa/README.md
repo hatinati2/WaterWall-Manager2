@@ -21,9 +21,9 @@
 
 ## وضعیت فعلی محصول
 
-وضعیت زیر مربوط به شاخهٔ اصلی `main` است:
+وضعیت زیر پس از Merge مدل UDP در شاخهٔ اصلی `main` برقرار خواهد بود:
 
-- موتور Recipe ماژولار و allowlist‌شده در شاخهٔ توسعه سه Recipe اجرایی دارد: **Encrypted TCP forwarding**، **Mux + Encryption** و **Encrypted UDP forwarding**. هر سه سمت Client و Server را از یک تعریف نسخه‌دار و سازگار تولید می‌کنند. Recipe UDP از UdpListener/UdpConnector و رمزنگاری Datagram استفاده می‌کند و رفتار best-effort UDP را تغییر نمی‌دهد.
+- موتور Recipe ماژولار و allowlist‌شده در شاخهٔ اصلی سه Recipe اجرایی دارد: **Encrypted TCP forwarding**، **Mux + Encryption** و **Encrypted UDP forwarding**. هر سه سمت Client و Server را از یک تعریف نسخه‌دار و سازگار تولید می‌کنند. Recipe UDP از UdpListener/UdpConnector و رمزنگاری Datagram استفاده می‌کند و رفتار best-effort UDP را تغییر نمی‌دهد.
 - در کاتالوگ ماژول‌ها، **WaterWall Encryption** و **Multiplexing (Mux)** آماده‌اند. **TLS** و **Half-Duplex** فقط قابلیت‌های موجود در Core هستند و یکپارچه‌سازی آن‌ها در Manager 2 هنوز کامل نشده است؛ بنابراین گزینهٔ اجرایی نیستند.
 - کارت **Current tunnel** تنظیمات تونل محلی را نمایش می‌دهد و امکان بازکردن همان مقادیر در Wizard، ویرایش و حذف امن سمت محلی را فراهم می‌کند. هر نصب Manager 2 همچنان فقط یک پیکربندی تونل محلی را هم‌زمان مدیریت می‌کند.
 - بخش **Server Pairing** با دعوت یک‌بارمصرف، تأیید مستقل اثرانگشت و تبادل هویت رمزنگاری‌شده روی WebSocket موجود کار می‌کند. **Forget on this server** فقط رکورد هویت Peer را از همان نصب حذف می‌کند؛ برای حذف هر دو رکورد باید عملیات در هر دو پنل انجام شود. Pairing به‌تنهایی تونل Core را پیکربندی یا Deploy نمی‌کند.
