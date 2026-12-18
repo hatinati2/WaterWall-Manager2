@@ -8,7 +8,7 @@
 - [راهنمای نصب دستی Core برای بازیابی یا نصب مستقل (اختیاری)](installation.md)
 - [فهرست مدل‌ها و وضعیت پشتیبانی آن‌ها](models/README.md)
 - [عیب‌یابی و آماده‌سازی گزارش مشکل](troubleshooting.md)
-- [آزمون پذیرش دو سرور مستقل و بررسی عبور payload](two-host-acceptance.md)
+- [آزمون پذیرش دو سرور مستقل و بررسی عبور TCP/UDP](two-host-acceptance.md)
 - [راهنمای اتصال امن دو سرور (Server Pairing)](pairing-foundation.md)
 
 ## آموزش مدل‌های تونل
@@ -21,7 +21,7 @@
 
 ## وضعیت فعلی محصول
 
-وضعیت زیر پس از Merge مدل UDP در شاخهٔ اصلی `main` برقرار خواهد بود:
+وضعیت زیر مربوط به شاخهٔ اصلی `main` است:
 
 - موتور Recipe ماژولار و allowlist‌شده در شاخهٔ اصلی سه Recipe اجرایی دارد: **Encrypted TCP forwarding**، **Mux + Encryption** و **Encrypted UDP forwarding**. هر سه سمت Client و Server را از یک تعریف نسخه‌دار و سازگار تولید می‌کنند. Recipe UDP از UdpListener/UdpConnector و رمزنگاری Datagram استفاده می‌کند و رفتار best-effort UDP را تغییر نمی‌دهد.
 - در کاتالوگ ماژول‌ها، **WaterWall Encryption** و **Multiplexing (Mux)** آماده‌اند. **TLS** و **Half-Duplex** فقط قابلیت‌های موجود در Core هستند و یکپارچه‌سازی آن‌ها در Manager 2 هنوز کامل نشده است؛ بنابراین گزینهٔ اجرایی نیستند.
@@ -31,7 +31,7 @@
 - انتقال Partner package بین دو سرور همچنان دستی است؛ SSH Agent یا Deploy خودکار راه دور ارائه نشده است. Manager 2 فایروال، Route، sysctl یا رابط شبکه را خودکار تغییر نمی‌دهد.
 
 در نصب عادی Manager 2 نیازی به نصب دستی Core یا ویرایش JSON نیست. راهنمای نصب دستی Core در این پوشه فقط برای بازیابی یا نصب مستقل پیشرفته است. Partner package حاوی Secret مشترک است و باید از کانال امن منتقل شود.
-## منابع رسمی
+\n## منابع رسمی
 
 - [مخزن WaterWall Core](https://github.com/radkesvat/WaterWall)
 - [صفحه انتشارهای رسمی WaterWall](https://github.com/radkesvat/WaterWall/releases)
