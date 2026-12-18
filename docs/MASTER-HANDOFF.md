@@ -1098,7 +1098,7 @@ Earlier sections of this file and some older README paragraphs described the mod
 
 **Branch:** `feat/encrypted-udp-forward-recipe`  
 **Base:** main commit `3e6531fe741c1fd1f9366472597ae6ce05483bc1`  
-**Status:** implementation and test coverage added on this branch; do not describe as merged or release-ready until this exact branch passes backend tests, frontend build and installer smoke.
+**Status:** implementation and test coverage are complete on this branch. PR #19 remains unmerged until review/merge; the exact tested head has passed backend tests, frontend build and installer smoke.
 
 ### Recipe design
 
@@ -1120,5 +1120,5 @@ Earlier sections of this file and some older README paragraphs described the mod
 - API tests cover UDP Apply, partner-package import, current-tunnel extraction and secret-free output.
 - The installer smoke sequence now invokes `scripts/tests/udp-core-roundtrip.py` using the pinned official Core binary. It launches a temporary loopback UDP echo service and two independent official Core processes, checks empty and binary datagrams for exact roundtrip and verifies service Restart/Stop.
 - All new test code runs only on disposable CI infrastructure. It does not target owner VPSs or alter firewall, routes, services, or host networking outside the isolated smoke environment.
-- Final CI result for the exact PR head must be recorded here after it completes. Until then, installed Core acceptance, startup, and actual UDP application traffic are not proven by a successful static Recipe build alone.
+- Final exact-head CI evidence: PR workflow run `50280565139` completed successfully; backend-tests, frontend-build and installer-smoke all passed. The installer-smoke log explicitly reports `Encrypted UDP Core roundtrip passed` for the official v1.6.4 binaries, including empty and binary datagrams, exact payload comparison and Restart/Stop. This proves the selected datagram Recipe on loopback in a disposable runner only; it is not two-VPS/public-WAN acceptance or production qualification.
 
