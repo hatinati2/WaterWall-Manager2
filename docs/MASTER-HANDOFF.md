@@ -1083,9 +1083,9 @@ PR in progress: feat/forget-paired-server.
 
 ### Immediate next milestone
 
-1. Execute the current `docs/TWO-HOST-ACCEPTANCE.md` procedure on **two separate disposable hosts** and record only non-secret evidence for both standard encrypted TCP and Mux + Encryption. Never substitute the owner's live VPSs without separate authorization naming the exact hosts and actions.
-2. Only after that, decide which new beginner-facing Recipe to add next. Audit the selected topology against the exact pinned Core source/version, implement its matched Client/Server generator and partner-package validation, add Core payload tests, and publish its Persian guide. Do not expose a generic Node graph editor to ordinary users.
-3. Multi-tunnel-per-host, Agent deployment, TLS, Half-Duplex, UDP, proxy/VLESS/VMess/Trojan, WireGuard/TUN, reverse and multipath Recipes remain separate future milestones; do not imply they are present merely because related Core nodes exist.
+1. Execute the current `docs/TWO-HOST-ACCEPTANCE.md` procedure on **two separate disposable hosts** and record only non-secret evidence for standard encrypted TCP, Mux + Encryption, and Encrypted UDP forwarding. The UDP acceptance probe and both-language runbook sections are now included in the active documentation branch. Never substitute the owner's live VPSs without separate authorization naming the exact hosts and actions.
+2. After recording two-host evidence, continue with another beginner-facing Recipe such as a proxy goal. Audit each selected topology against the exact pinned Core source/version, implement its matched Client/Server generator and partner-package validation, add Core payload tests, and publish its Persian guide. Do not expose a generic Node graph editor to ordinary users.
+3. Multi-tunnel-per-host, Agent deployment, TLS, Half-Duplex, SOCKS5/HTTP proxy, VLESS/VMess/Trojan, WireGuard/TUN, reverse and multipath Recipes remain separate future milestones; do not imply they are present merely because related Core nodes exist.
 
 ### Documentation consistency note
 
@@ -1098,7 +1098,7 @@ Earlier sections of this file and some older README paragraphs described the mod
 
 **Branch:** `feat/encrypted-udp-forward-recipe`  
 **Base:** main commit `3e6531fe741c1fd1f9366472597ae6ce05483bc1`  
-**Status:** implementation and test coverage are complete on this branch. PR #19 remains unmerged until review/merge; the exact tested head has passed backend tests, frontend build and installer smoke.
+**Status:** merged into `main` by [PR #19](https://github.com/hatinati2/WaterWall-Manager2/pull/19). Merge commit: `292511d678b3c8dc46a60224ee4e88bbdc68cdb3`. The final PR-head and post-merge workflows both passed backend tests, frontend build and installer smoke.
 
 ### Recipe design
 
@@ -1120,5 +1120,5 @@ Earlier sections of this file and some older README paragraphs described the mod
 - API tests cover UDP Apply, partner-package import, current-tunnel extraction and secret-free output.
 - The installer smoke sequence now invokes `scripts/tests/udp-core-roundtrip.py` using the pinned official Core binary. It launches a temporary loopback UDP echo service and two independent official Core processes, checks empty and binary datagrams for exact roundtrip and verifies service Restart/Stop.
 - All new test code runs only on disposable CI infrastructure. It does not target owner VPSs or alter firewall, routes, services, or host networking outside the isolated smoke environment.
-- Final exact-head CI evidence: PR workflow run `50280565139` completed successfully; backend-tests, frontend-build and installer-smoke all passed. The installer-smoke log explicitly reports `Encrypted UDP Core roundtrip passed` for the official v1.6.4 binaries, including empty and binary datagrams, exact payload comparison and Restart/Stop. This proves the selected datagram Recipe on loopback in a disposable runner only; it is not two-VPS/public-WAN acceptance or production qualification.
+- Final exact-head CI evidence: PR workflow run `50280952736` and post-merge main workflow `50281314552` both completed successfully; backend-tests, frontend-build and installer-smoke all passed. The installer-smoke log explicitly reports `Encrypted UDP Core roundtrip passed` for the official v1.6.4 binaries, including empty and binary datagrams, exact payload comparison and Restart/Stop. This proves the selected datagram Recipe on loopback in a disposable runner only; it is not two-VPS/public-WAN acceptance or production qualification.
 
