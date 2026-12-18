@@ -635,6 +635,78 @@ def main() -> None:
             fail("Panel B could not restart its own Client Core.")
         verify_payload(client_port)
 
+        # Forget is local-only: removing the peer on B must not remove A's record.
+        forgotten_on_second = request_json(
+            second_base,
+            second_cookie,
+            second_origin,
+            second_csrf,
+            f"/api/pairing/peers/{inviter_id}",
+            method="DELETE",
+            body={},
+        )
+        if forgotten_on_second.get("ok") is not True:
+            fail("Panel B could not forget Panel A on this installation.")
+        first_peers_after_second_forget = request_json(
+            first_base, first_cookie, first_origin, first_csrf, "/api/pairing/peers"
+        ).get("peers")
+        second_peers_after_second_forget = request_json(
+            second_base, second_cookie, second_origin, second_csrf, "/api/pairing/peers"
+        ).get("peers")
+        if (
+            not isinstance(first_peers_after_second_forget, list)
+            or len(first_peers_after_second_forget) != 1
+            or first_peers_after_second_forget[0].get("manager_id") != first_peer.get("manager_id")
+            or second_peers_after_second_forget != []
+        ):
+            fail("Forgetting a peer on Panel B changed the wrong Manager registry.")
+
+        forgotten_on_first = request_json(
+            first_base,
+            first_cookie,
+            first_origin,
+            first_csrf,
+            f"/api/pairing/peers/{first_peer['manager_id']}",
+            method="DELETE",
+            body={},
+        )
+        if forgotten_on_first.get("ok") is not True:
+            fail("Panel A could not forget Panel B on this installation.")
+        first_peers_after_both_forget = request_json(
+            first_base, first_cookie, first_origin, first_csrf, "/api/pairing/peers"
+        ).get("peers")
+        second_peers_after_both_forget = request_json(
+            second_base, second_cookie, second_origin, second_csrf, "/api/pairing/peers"
+        ).get("peers")
+        if first_peers_after_both_forget != [] or second_peers_after_both_forget != []:
+            fail("The paired peer records were not cleared independently on both Managers.")
+        repeated_forget = request_json(
+            second_base,
+            second_cookie,
+            second_origin,
+            second_csrf,
+            f"/api/pairing/peers/{inviter_id}",
+            method="DELETE",
+            body={},
+            expected_status=404,
+        )
+        if repeated_forget.get("ok") is not False:
+            fail("Forgetting an absent peer did not return the expected not-found result.")
+
+        # Forget must not stop or rewrite either Core runtime or the application traffic.
+        first_core_after_forget = request_json(
+            first_base, first_cookie, first_origin, first_csrf, "/api/core/status"
+        )
+        second_core_after_forget = request_json(
+            second_base, second_cookie, second_origin, second_csrf, "/api/core/status"
+        )
+        if (
+            first_core_after_forget.get("runtime_state") != "active"
+            or second_core_after_forget.get("runtime_state") != "active"
+        ):
+            fail("Forgetting peer identities unexpectedly changed a Core service.")
+        verify_payload(client_port)
+
         secret_settings = peer_package["configs"]["client"]["nodes"][1]["settings"]
         secret_values = [secret_settings.get("password"), secret_settings.get("salt")]
         for base, cookie, origin in (
@@ -680,7 +752,7 @@ def main() -> None:
         print(
             "Two-panel integration passed: separate HTTP processes and sessions, "
             "invitation-bound Noise pairing over WebSocket, reciprocal peer identity "
-            "persistence and replay rejection, partner import, independent Core "
+            "persistence, replay rejection and local-only Forget lifecycle, partner import, independent Core "
             "processes, encrypted TCP payload, restart/stop controls, and sanitized diagnostics."
         )
     finally:
