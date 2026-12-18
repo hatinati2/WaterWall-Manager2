@@ -220,7 +220,7 @@ class LocalApiTests(unittest.TestCase):
                 BASE_PATH + "/api/core/apply",
                 json=udp_request,
             )
-        self.assertEqual(applied.status_code, 200)
+        self.assertEqual(applied.status_code, 200, applied.text)
         first_payload = applied.json()
         self.assertTrue(first_payload["ok"])
         self.assertEqual(first_payload["recipe"]["id"], "udp.encrypted-forward")
