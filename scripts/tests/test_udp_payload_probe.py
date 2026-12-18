@@ -23,10 +23,14 @@ class UdpEchoHandler(socketserver.BaseRequestHandler):
             server_socket.sendto(payload, self.client_address)
 
 
+class BoundedUDPEchoServer(socketserver.UDPServer):
+    max_packet_size = MAX_DATAGRAM_BYTES + 1
+
+
 class UDPPayloadProbeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.server = socketserver.UDPServer(("127.0.0.1", 0), UdpEchoHandler)
+        cls.server = BoundedUDPEchoServer(("127.0.0.1", 0), UdpEchoHandler)
         cls.server_thread = threading.Thread(
             target=cls.server.serve_forever,
             kwargs={"poll_interval": 0.05},
