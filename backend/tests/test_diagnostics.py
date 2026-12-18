@@ -28,6 +28,14 @@ class DiagnosticStoreTests(unittest.TestCase):
         self.assertNotIn(secret_marker, json.dumps(event))
         self.assertNotIn("exception_message", event)
 
+    def test_udp_recipe_id_is_allowed_in_diagnostic_metadata(self) -> None:
+        event = self.store.record(
+            "RECIPE_BUILD_SUCCEEDED",
+            recipe_id="udp.encrypted-forward",
+            stage="generate-pair",
+        )
+        self.assertEqual(event["recipe_id"], "udp.encrypted-forward")
+
     def test_dynamic_identifiers_are_bounded_and_validated(self) -> None:
         with self.assertRaises(ValueError):
             self.store.record("RECIPE_BUILD_FAILED", recipe_id="../../secrets")
