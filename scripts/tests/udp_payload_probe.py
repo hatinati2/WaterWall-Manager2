@@ -68,7 +68,10 @@ def validate_target_address(value: str) -> str:
     except ValueError:
         address = None
     if address is not None:
-        if address.is_unspecified:
+        is_unspecified = address.is_unspecified
+        if address.version == 6 and address.ipv4_mapped is not None:
+            is_unspecified = is_unspecified or address.ipv4_mapped.is_unspecified
+        if is_unspecified:
             raise ProbeError("A wildcard address is not a valid connector destination.")
         return str(address)
 
