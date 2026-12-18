@@ -18,6 +18,13 @@ from .tcp_mux_encrypted_forward import (
     build_tcp_mux_encrypted_forward,
     validate_tcp_mux_encrypted_pair,
 )
+from .udp_encrypted_forward import (
+    GOAL_ID as UDP_GOAL_ID,
+    RECIPE_ID as UDP_RECIPE_ID,
+    RECIPE_VERSION as UDP_RECIPE_VERSION,
+    build_udp_encrypted_forward,
+    validate_udp_encrypted_forward_pair,
+)
 
 DEFAULT_RECIPE_ID = TCP_RECIPE_ID
 
@@ -79,10 +86,12 @@ def _validate_tcp_encrypted_pair(configs: Any) -> bool:
 _RECIPE_BUILDERS: dict[str, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     TCP_RECIPE_ID: build_tcp_encrypted_forward,
     MUX_RECIPE_ID: build_tcp_mux_encrypted_forward,
+    UDP_RECIPE_ID: build_udp_encrypted_forward,
 }
 _RECIPE_VALIDATORS: dict[str, Callable[[Any], bool]] = {
     TCP_RECIPE_ID: _validate_tcp_encrypted_pair,
     MUX_RECIPE_ID: validate_tcp_mux_encrypted_pair,
+    UDP_RECIPE_ID: validate_udp_encrypted_forward_pair,
 }
 _RECIPE_INFO = MappingProxyType({
     TCP_RECIPE_ID: MappingProxyType({
@@ -98,10 +107,20 @@ _RECIPE_INFO = MappingProxyType({
         "title": "Multiplexed Encrypted TCP Forwarding",
         "goal_id": GOAL_ID,
         "modules": ["multiplexing.mux", "security.encryption"],
+        "transport": "tcp",
+    }),
+    UDP_RECIPE_ID: MappingProxyType({
+        "id": UDP_RECIPE_ID,
+        "version": UDP_RECIPE_VERSION,
+        "title": "Encrypted UDP Service Forwarding",
+        "goal_id": UDP_GOAL_ID,
+        "modules": ["security.encryption"],
+        "transport": "udp",
     }),
 })
 GOAL_RECIPES = MappingProxyType({
     GOAL_ID: (TCP_RECIPE_ID, MUX_RECIPE_ID),
+    UDP_GOAL_ID: (UDP_RECIPE_ID,),
 })
 
 

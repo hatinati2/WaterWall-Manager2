@@ -1090,3 +1090,35 @@ PR in progress: feat/forget-paired-server.
 ### Documentation consistency note
 
 Earlier sections of this file and some older README paragraphs described the modular engine, pairing or Forget as in-progress. Treat this dated snapshot plus the current source, workflow and Recipe catalog as authoritative where historical notes conflict. The documentation synchronization change also updates the two-host runbooks and Persian model index to reflect the merged state.
+
+
+---
+
+## Encrypted UDP forwarding Recipe — implementation branch update (2026-12-18)
+
+**Branch:** `feat/encrypted-udp-forward-recipe`  
+**Base:** main commit `3e6531fe741c1fd1f9366472597ae6ce05483bc1`  
+**Status:** implementation and test coverage are complete on this branch. PR #19 remains unmerged until review/merge; the exact tested head has passed backend tests, frontend build and installer smoke.
+
+### Recipe design
+
+- Recipe ID: `udp.encrypted-forward`, version `1.0.0`, goal `service.forward.udp`.
+- Client topology: `UdpListener → EncryptionClient → UdpConnector`.
+- Server topology: `UdpListener → EncryptionServer → UdpConnector`.
+- Uses the ordinary datagram mode of EncryptionClient/EncryptionServer. It deliberately does not enable `packet-mode`; that is a different IPv4 packet topology.
+- Source review is pinned to official WaterWall Core v1.6.4 commit `4f9b32653b1aaa7630e86bcb542a2c06dc71e4a4`. Official docs source HEAD used for node reference review: `719f346e7f0a695ff6e9236fe20bd5d5a3216ea6`.
+- Listener addresses and ports remain explicit operator inputs. The restricted Manager 2 service requires listener ports in 1024–65535; the final UDP destination port is separately selected from 1–65535. No public address or service port is hardcoded in the product.
+- The Recipe uses the existing reviewed WaterWall AEAD secret generation and a 16,356-byte maximum plaintext frame. Larger datagrams are dropped whole; the product does not fragment them.
+- UDP delivery remains best-effort: no additional retransmission, reliable delivery, or ordering is provided. WaterWall AEAD is not TLS.
+- The versioned Recipe registry and partner-package validator include the new UDP builder. Current tunnel extraction recognizes UdpListener/UdpConnector types from the Recipe transport metadata, allowing safe edit/details for UDP without exposing secrets or raw Core JSON.
+- The beginner Wizard offers **Encrypted UDP forwarding** and dynamically presents the transport node names and UDP-specific delivery warnings in English only.
+- Persian user guidance has been added at `docs/fa/models/udp-encrypted-forwarding.md` and linked from the Persian guides/model index.
+
+### Test coverage added on this branch
+
+- Backend Recipe tests cover fixed topology, exact paired settings, source metadata, operator-selected binds/ports, input rejection, secret bounds and tamper rejection.
+- API tests cover UDP Apply, partner-package import, current-tunnel extraction and secret-free output.
+- The installer smoke sequence now invokes `scripts/tests/udp-core-roundtrip.py` using the pinned official Core binary. It launches a temporary loopback UDP echo service and two independent official Core processes, checks empty and binary datagrams for exact roundtrip and verifies service Restart/Stop.
+- All new test code runs only on disposable CI infrastructure. It does not target owner VPSs or alter firewall, routes, services, or host networking outside the isolated smoke environment.
+- Final exact-head CI evidence: PR workflow run `50280565139` completed successfully; backend-tests, frontend-build and installer-smoke all passed. The installer-smoke log explicitly reports `Encrypted UDP Core roundtrip passed` for the official v1.6.4 binaries, including empty and binary datagrams, exact payload comparison and Restart/Stop. This proves the selected datagram Recipe on loopback in a disposable runner only; it is not two-VPS/public-WAN acceptance or production qualification.
+

@@ -112,6 +112,7 @@ class LocalApiTests(unittest.TestCase):
         recipes = {item["id"] for item in payload["recipes"]}
         self.assertIn("tcp.encrypted-forward", recipes)
         self.assertIn("tcp.mux-encrypted-forward", recipes)
+        self.assertIn("udp.encrypted-forward", recipes)
 
     def test_mux_recipe_applies_and_imports_as_a_versioned_pair(self) -> None:
         def make_control():
@@ -181,6 +182,92 @@ class LocalApiTests(unittest.TestCase):
             [node["type"] for node in saved_server["nodes"]],
             ["TcpListener", "EncryptionServer", "MuxServer", "TcpConnector"],
         )
+
+    def test_udp_recipe_applies_imports_and_exposes_secret_free_managed_tunnel(self) -> None:
+        def make_control():
+            state = {"active": False, "enabled": False}
+
+            def control(action: str):
+                if action == "status":
+                    return {
+                        "active_state": "active" if state["active"] else "inactive",
+                        "unit_state": "enabled" if state["enabled"] else "disabled",
+                    }
+                if action in {"start", "restart"}:
+                    state.update(active=True, enabled=True)
+                    return None
+                if action == "stop":
+                    state.update(active=False, enabled=False)
+                    return None
+                raise AssertionError(action)
+
+            return control
+
+        udp_request = dict(
+            self.request_body(),
+            destination_port=5353,
+            local_role="client",
+            recipe_id="udp.encrypted-forward",
+        )
+        first_runtime = CoreRuntime(
+            runtime_dir=Path(self.runtime_temp.name) / "udp-panel-a",
+            control_runner=make_control(),
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: first_runtime):
+            applied = self.client.post(
+                BASE_PATH + "/api/core/apply",
+                json=udp_request,
+            )
+        self.assertEqual(applied.status_code, 200, applied.text)
+        first_payload = applied.json()
+        self.assertTrue(first_payload["ok"])
+        self.assertEqual(first_payload["recipe"]["id"], "udp.encrypted-forward")
+        self.assertEqual(
+            first_payload["peer_package"]["recipe"],
+            {"id": "udp.encrypted-forward", "version": "1.0.0"},
+        )
+        client_nodes = first_payload["configs"]["client"]["config"]["nodes"]
+        self.assertEqual(
+            [node["type"] for node in client_nodes],
+            ["UdpListener", "EncryptionClient", "UdpConnector"],
+        )
+        self.assertEqual(first_payload["peer_package"]["target_role"], "server")
+
+        second_runtime = CoreRuntime(
+            runtime_dir=Path(self.runtime_temp.name) / "udp-panel-b",
+            control_runner=make_control(),
+            wait_timeout=0.1,
+            poll_interval=0.001,
+        )
+        with patch("waterwall_manager2.api.CoreRuntime", lambda: second_runtime):
+            imported = self.client.post(
+                BASE_PATH + "/api/core/import",
+                json={"package": first_payload["peer_package"]},
+            )
+            managed_response = self.client.get(BASE_PATH + "/api/core/managed-tunnel")
+
+        self.assertEqual(imported.status_code, 200)
+        imported_payload = imported.json()
+        self.assertTrue(imported_payload["ok"])
+        self.assertEqual(imported_payload["local_role"], "server")
+        self.assertEqual(imported_payload["core"]["recipe_id"], "udp.encrypted-forward")
+        saved_server = json.loads(
+            (second_runtime.runtime_dir / "tunnel.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            [node["type"] for node in saved_server["nodes"]],
+            ["UdpListener", "EncryptionServer", "UdpConnector"],
+        )
+        self.assertEqual(managed_response.status_code, 200)
+        managed = managed_response.json()
+        self.assertTrue(managed["configured"])
+        self.assertEqual(managed["tunnel"]["recipe_id"], "udp.encrypted-forward")
+        self.assertEqual(managed["tunnel"]["destination_port"], 5353)
+        self.assertNotIn("password", managed_response.text)
+        self.assertNotIn("salt", managed_response.text)
+        self.assertNotIn("nodes", managed_response.text)
 
     def test_core_apply_generates_and_starts_the_selected_local_side(self) -> None:
         control_state = {"active": False, "enabled": False}

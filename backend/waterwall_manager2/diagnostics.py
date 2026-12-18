@@ -40,7 +40,11 @@ EVENTS: dict[str, tuple[str, str, str]] = {
 _REQUEST_ID = re.compile(r"^[a-f0-9]{16,32}$")
 _EXCEPTION_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.]{0,79}$")
 _LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
-_ALLOWED_RECIPE_IDS = frozenset({"tcp.encrypted-forward", "tcp.mux-encrypted-forward"})
+_ALLOWED_RECIPE_IDS = frozenset({
+    "tcp.encrypted-forward",
+    "tcp.mux-encrypted-forward",
+    "udp.encrypted-forward",
+})
 _ALLOWED_STAGES = frozenset({
     "input",
     "generate-pair",
@@ -59,7 +63,9 @@ _ALLOWED_STAGES = frozenset({
 })
 _ALLOWED_ERROR_CODES = frozenset({
     "invalid_host",
+    "invalid_listener_address",
     "invalid_port",
+    "required",
     "unsupported_recipe",
     "secret_generation_failed",
     "salt_generation_failed",

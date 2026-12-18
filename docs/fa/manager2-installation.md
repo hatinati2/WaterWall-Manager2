@@ -99,22 +99,25 @@ sudo ufw allow from ADMIN_PUBLIC_IP to any port PANEL_PORT proto tcp
 
 تمام متن‌های خود پنل، Login، دکمه‌ها، خطاها، پیام‌ها و لاگ‌ها انگلیسی هستند. آموزش فارسی فقط در همین بخش مستندات GitHub قرار دارد.
 
-## راه‌اندازی مدل‌های TCP از داخل پنل
+## راه‌اندازی مدل‌های TCP و UDP از داخل پنل
 
-Core رسمی همراه پنل نصب می‌شود. برای مدل TCP رمزگذاری‌شده‌ی عادی و مدل چنداتصالی Mux، دیگر نیازی به ساخت دستی JSON یا اجرای دستورهای جداگانه Core نیست:
+Core رسمی همراه پنل نصب می‌شود. برای مدل‌های TCP رمزگذاری‌شده، Mux و UDP رمزگذاری‌شده، دیگر نیازی به ساخت دستی JSON یا اجرای دستورهای جداگانه Core نیست:
 
 1. Manager 2 را روی هر دو سرور نصب کنید. هر نصب URL خصوصی و حساب Administrator مستقل خودش را دارد.
-2. در پنل سرور A وارد New Tunnel شوید و نقش محلی را روی **Client** بگذارید. فرم به چهار بخش تقسیم شده است: **Client / `remote-transport` — `TcpConnector`** برای آدرس عمومی مقصد؛ **Server B / `remote-entry` — `TcpListener`** برای Bind و پورت Listener سمت B؛ **Server B / `local-service` — `TcpConnector`** برای آدرس و پورت سرویس نهایی؛ و **Client / `local-entry` — `TcpListener`** برای Bind و پورت ورودی کاربران روی A. پورت Listener سرور B به‌صورت خودکار همان پورت مقصد Connector سمت Client نیز می‌شود. برای تطبیق هر ورودی با Node و مسیر `settings` در فایل WaterWall، جدول [تطبیق فیلدهای فرم با سورس WaterWall](models/tcp-encrypted-forwarding.md) را ببینید. همه آدرس‌ها و پورت‌ها انتخابی هستند؛ Listenerها باید از 1024 تا 65535 و پورت سرویس مقصد از 1 تا 65535 باشند.
+2. در پنل سرور A وارد New Tunnel شوید و نقش محلی را روی **Client** بگذارید. فرم برای هر روش چهار بخش دارد: **Client / `remote-transport`** برای آدرس عمومی مقصد؛ **Server B / `remote-entry`** برای Bind و پورت Listener انتقال روی B؛ **Server B / `local-service`** برای آدرس و پورت سرویس نهایی؛ و **Client / `local-entry`** برای Bind و پورت ورودی کاربران روی A. نوع Nodeهای داخلی، بسته به روش انتخابی، به‌صورت خودکار `TcpListener`/`TcpConnector` یا `UdpListener`/`UdpConnector` است؛ لازم نیست آن‌ها را انتخاب یا ویرایش کنید. پورت Listener سمت B به‌صورت خودکار با پورت Connector سمت Client برابر ساخته می‌شود. برای جزئیات فنی هر Recipe، آموزش همان مدل را ببینید. همه آدرس‌ها و پورت‌ها انتخابی هستند؛ پورت Listener باید از 1024 تا 65535 و پورت سرویس مقصد از 1 تا 65535 باشد.
 
-   در گزینه‌ی **Connection handling** یکی از دو روش را انتخاب کنید:
-   - **Standard encrypted forwarding** برای مسیر معمول رمزگذاری‌شده.
-   - **Multiplex concurrent connections (Mux)** برای اشتراک‌گذاری اتصال‌های والد میان چند جریان TCP همزمان. این گزینه در هر دو سمت باید یکسان باشد. راهنمای [مدل Mux](models/tcp-mux-encrypted-forwarding.md) را نیز ببینید.
+   در گزینه‌ی **Connection handling** روش متناسب با ترافیک سرویس را انتخاب کنید:
+   - **Standard encrypted TCP forwarding** برای انتقال جریان TCP رمزگذاری‌شده.
+   - **Multiplex concurrent TCP connections (Mux)** برای اشتراک‌گذاری اتصال‌های والد میان چند جریان TCP هم‌زمان.
+   - **Encrypted UDP forwarding** برای انتقال Datagramهای UDP با رمزنگاری. UDP تحویل و ترتیب بسته‌ها را تضمین نمی‌کند و این Recipe مکانیزم Retransmission اضافه نمی‌کند.
+   
+   هر دو سمت باید از یک روش یکسان استفاده کنند. راهنماهای [مدل TCP](models/tcp-encrypted-forwarding.md)، [مدل Mux](models/tcp-mux-encrypted-forwarding.md) و [مدل UDP](models/udp-encrypted-forwarding.md) محدودیت‌ها و رفتار هر روش را توضیح می‌دهند.
 3. روی **Apply & Start on This Server** بزنید. پنل فقط پیکربندی Client را روی سرور A ذخیره و Core همان سرور را اجرا می‌کند.
 4. فایل **Download partner package** را دریافت کنید. این فایل هر دو پیکربندی متناظر و Secret مشترک را در خود دارد؛ آن را فقط با SCP/SSH یا کانال خصوصی مورداعتماد به سرور B منتقل کنید.
 5. وارد پنل Manager 2 سرور B شوید و **Import partner package** را انتخاب کنید. پنل صحت زوج پیکربندی و Recipe را کنترل می‌کند، سمت Server را ذخیره می‌کند و Core را اجرا می‌کند.
-6. کاربران به IP سرور A و Client listener port انتخابی شما وصل می‌شوند. این پورت می‌تواند با پورت سرویس نهایی روی B برابر باشد؛ WaterWall transport port روی B مستقل است. وضعیت Core و کنترل‌های **Start / Stop / Restart** در کارت WaterWall Core هر پنل برای همان سرور در دسترس‌اند.
+6. برنامه‌ها و کاربران به IP سرور A و Client listener port انتخابی شما ترافیک TCP یا Datagramهای UDP را می‌فرستند؛ نوع ترافیک باید با Recipe انتخابی هماهنگ باشد. این پورت می‌تواند با پورت سرویس نهایی روی B برابر باشد؛ WaterWall transport port روی B مستقل است. وضعیت Core و کنترل‌های **Start / Stop / Restart** در کارت WaterWall Core هر پنل برای همان سرور در دسترس‌اند.
 
-جزئیات ورودی‌ها، محدودیت‌ها و عیب‌یابی در [آموزش مدل TCP رمزگذاری‌شده](models/tcp-encrypted-forwarding.md) و [آموزش مدل TCP همراه Mux](models/tcp-mux-encrypted-forwarding.md) آمده است. ماژول‌های TLS و Half-Duplex در Core رسمی وجود دارند، اما تا تکمیل مدیریت امن گواهی و ساخت مسیرهای دوگانه هنوز در Manager 2 قابل انتخاب نیستند.
+جزئیات ورودی‌ها، محدودیت‌ها و عیب‌یابی در [آموزش مدل TCP رمزگذاری‌شده](models/tcp-encrypted-forwarding.md)، [آموزش مدل TCP همراه Mux](models/tcp-mux-encrypted-forwarding.md) و [آموزش مدل UDP رمزگذاری‌شده](models/udp-encrypted-forwarding.md) آمده است. مدل UDP از UdpListener/UdpConnector و حالت Datagram ماژول Encryption استفاده می‌کند؛ اندازهٔ حداکثر دادهٔ هر Datagram برابر حد بررسی‌شدهٔ ۱۶۳۵۶ بایت است و بستهٔ بزرگ‌تر به‌طور کامل Drop می‌شود. ماژول‌های TLS و Half-Duplex در Core رسمی وجود دارند، اما تا تکمیل مدیریت امن گواهی و ساخت مسیرهای دوگانه هنوز در Manager 2 قابل انتخاب نیستند.
 
 این روش انتقال بسته بین دو پنل را به کاربر واگذار می‌کند؛ استقرار خودکار از راه SSH یا Agent هنوز ارائه نشده است. Firewall، Route یا پورت سرورها نیز خودکار تغییر نمی‌کند؛ دسترسی شبکهٔ موردنیاز را با محدودیت IP مناسب، به‌صورت جداگانه و آگاهانه تنظیم کنید.
 
@@ -124,7 +127,7 @@ Core رسمی همراه پنل نصب می‌شود. برای مدل TCP رمز
 
 Core با حساب سیستم محدودشده اجرا می‌شود. پنل برای Start/Stop به دسترسی sudo یا اجرای فرمان دلخواه دسترسی ندارد؛ کنترل‌کنندهٔ محلی فقط عملیات ثابت روی سرویس Core را می‌پذیرد.
 
-این سطح دسترسی برای Recipeهای TCP فعلی، شامل `tcp.encrypted-forward` و `tcp.mux-encrypted-forward` کافی است: هر دو از TCP Listener/Connector عادی استفاده می‌کنند و پورت Listener باید حداقل 1024 باشد. WaterWall به‌طور کلی برای همهٔ مدل‌ها الزاماً به root نیاز ندارد؛ اما بعضی قابلیت‌ها به مجوز اضافه احتیاج دارند، مانند bind کردن پورت پایین‌تر از 1024 (با root یا `CAP_NET_BIND_SERVICE`) و nodeهای packet-level مانند `TunDevice`. هر Recipe آینده باید نیازمندی دسترسی خودش را صریحاً اعلام و جداگانه تست کند؛ این مجوزها نباید بی‌دلیل به همهٔ Coreها داده شوند.
+این سطح دسترسی برای Recipeهای فعلی TCP و UDP کافی است: Listenerهای TCP/UDP و Connectorهای متناظر از پورت‌های انتخابی حداقل 1024 استفاده می‌کنند و در حالت عادی به root نیاز ندارند. WaterWall به‌طور کلی برای همهٔ مدل‌ها الزاماً به root نیاز ندارد؛ اما بعضی قابلیت‌ها به مجوز اضافه احتیاج دارند، مانند bind کردن پورت پایین‌تر از 1024 (با root یا `CAP_NET_BIND_SERVICE`) و nodeهای packet-level مانند `TunDevice`. هر Recipe آینده باید نیازمندی دسترسی خودش را صریحاً اعلام و جداگانه تست کند؛ این مجوزها نباید بی‌دلیل به همهٔ Coreها داده شوند.
 
 ## مدیریت تونل فعلی
 
@@ -196,7 +199,7 @@ sudo systemctl restart waterwall-manager2.service
 - سرویس‌های WaterWall یا پنل‌های دیگر را تصاحب یا متوقف نمی‌کند.
 - هیچ Rule فایروالی را خودکار باز نمی‌کند و سرور دوم را از راه دور تغییر نمی‌دهد.
 
-در CI دو فرایند مستقل Core رسمی v1.6.4 با زوج Recipe اجرا شده‌اند؛ payload باینری از مسیر رمزگذاری‌شده عبور کرده و byte-for-byte برگشته است. Start، Restart و Stop نیز از API پنل تست شده‌اند. این تست در محیط loopback یک runner موقت است و جای تست دو VPS واقعی یا شبکه عمومی را نمی‌گیرد. راهنمای [نصب دستی Core](installation.md) فقط برای نصب مستقل/بازیابی است؛ در نصب معمول Manager 2 لازم نیست.
+در CI، Core رسمی v1.6.4 برای Recipeهای TCP/Mux و UDP در محیط loopback یک Runner موقت آزمایش می‌شود. تست UDP، Datagram خالی و باینری را می‌فرستد و پاسخ هر بسته را byte-for-byte مقایسه می‌کند؛ Start، Restart و Stop سرویس نیز بررسی می‌شود. این تست‌ها جای تست دو VPS واقعی یا شبکه عمومی را نمی‌گیرند. راهنمای [نصب دستی Core](installation.md) فقط برای نصب مستقل/بازیابی است؛ در نصب معمول Manager 2 لازم نیست.
 
 ## عیب‌یابی نصب پنل
 

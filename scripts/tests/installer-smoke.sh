@@ -257,6 +257,17 @@ os.chmod(path, 0o600)
 PY
 python3 scripts/tests/core-roundtrip.py "$roundtrip_session" "$COOKIE_JAR" "$ACCOUNT_NAME" "$CORE_BINARY" "$STATE_DIR"
 
+CURRENT_STAGE="official Core encrypted UDP datagram roundtrip"
+udp_roundtrip_session="$LOG_DIR/udp-core-roundtrip-session.json"
+python3 - "$udp_roundtrip_session" "$base_url" "$origin" "$csrf_token" <<'PY'
+import json, os, sys
+path, base_url, origin, csrf = sys.argv[1:]
+with open(path, "x", encoding="utf-8") as handle:
+    json.dump({"base_url": base_url, "origin": origin, "csrf_token": csrf}, handle)
+os.chmod(path, 0o600)
+PY
+python3 scripts/tests/udp-core-roundtrip.py "$udp_roundtrip_session" "$COOKIE_JAR" "$ACCOUNT_NAME" "$CORE_BINARY" "$STATE_DIR"
+
 CURRENT_STAGE="two independent Manager 2 panels and real Core traffic roundtrip"
 two_manager_session="$LOG_DIR/two-manager-session.json"
 python3 - "$two_manager_session" "$base_url" "$origin" "$csrf_token" <<'PY'

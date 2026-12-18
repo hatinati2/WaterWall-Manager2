@@ -209,6 +209,12 @@ function App() {
   const [pairingError, setPairingError] = useState("");
   const [pairingNotice, setPairingNotice] = useState("");
 
+  const isUdpRecipe = selectedRecipeId === "udp.encrypted-forward";
+  const isMuxRecipe = selectedRecipeId === "tcp.mux-encrypted-forward";
+  const transportLabel = isUdpRecipe ? "UDP" : "TCP";
+  const listenerNodeType = isUdpRecipe ? "UdpListener" : "TcpListener";
+  const connectorNodeType = isUdpRecipe ? "UdpConnector" : "TcpConnector";
+
   useEffect(() => {
     let active = true;
     fetch(`${API_BASE}/auth/status`, { credentials: "same-origin", cache: "no-store" })
@@ -997,11 +1003,13 @@ function App() {
           <div className="section-heading">
             <div>
               <p className="eyebrow">AVAILABLE RECIPE</p>
-              <h2>Forward a TCP service through another server</h2>
+              <h2>Forward a {transportLabel} service through another server</h2>
               <p className="muted">
-                {selectedRecipeId === "tcp.mux-encrypted-forward"
-                  ? "Multiplexed encrypted TCP forwarding · Recipe 1.0.0"
-                  : "Encrypted TCP forwarding · Recipe 1.1.0"}
+                {isUdpRecipe
+                  ? "Encrypted UDP forwarding · Recipe 1.0.0"
+                  : isMuxRecipe
+                    ? "Multiplexed encrypted TCP forwarding · Recipe 1.0.0"
+                    : "Encrypted TCP forwarding · Recipe 1.1.0"}
               </p>
             </div>
             <span className="recipe-icon" aria-hidden="true">⇄</span>
@@ -1014,7 +1022,13 @@ function App() {
             </div>
             <span className="flow-arrow" aria-hidden="true">→</span>
             <div className="flow-node highlight">
-              <strong>{selectedRecipeId === "tcp.mux-encrypted-forward" ? "Mux + Encryption" : "Encrypted tunnel"}</strong>
+              <strong>
+                {isUdpRecipe
+                  ? "Encrypted UDP"
+                  : isMuxRecipe
+                    ? "Mux + Encryption"
+                    : "Encrypted TCP"}
+              </strong>
               <span>WaterWall Core</span>
             </div>
             <span className="flow-arrow" aria-hidden="true">→</span>
@@ -1049,12 +1063,23 @@ function App() {
                 onChange={(event) => setSelectedRecipeId(event.target.value)}
                 disabled={building}
               >
-                <option value="tcp.encrypted-forward">Standard encrypted forwarding</option>
-                <option value="tcp.mux-encrypted-forward">Multiplex concurrent connections (Mux)</option>
+                <option value="tcp.encrypted-forward">Standard encrypted TCP forwarding</option>
+                <option value="tcp.mux-encrypted-forward">Multiplex concurrent TCP connections (Mux)</option>
+                <option value="udp.encrypted-forward">Encrypted UDP forwarding</option>
               </select>
-              <small>
-                Mux lets concurrent logical connections share parent transport connections. Both servers must use the same selected method.
-              </small>
+              {isUdpRecipe ? (
+                <small>
+                  UDP carries separate datagrams. Delivery is best-effort: datagrams may be lost, duplicated, or arrive out of order. Both servers must use this same method.
+                </small>
+              ) : isMuxRecipe ? (
+                <small>
+                  Mux lets concurrent logical TCP connections share parent transport connections. Both servers must use the same selected method.
+                </small>
+              ) : (
+                <small>
+                  Encrypted TCP forwarding carries a byte stream between the two servers. Both servers must use the same selected method.
+                </small>
+              )}
             </div>
             <div className="module-catalog" aria-label="WaterWall module catalog">
               <div className="module-catalog-heading">
@@ -1083,8 +1108,12 @@ function App() {
             <div className="form-section-title">
               <span className="step-number">1</span>
               <div>
-                <h3>Client / remote-transport — TcpConnector</h3>
-                <p>The Client connects to the public address of Server B through its WaterWall transport listener.</p>
+                <h3>Client / remote-transport — {connectorNodeType}</h3>
+                <p>
+                  {isUdpRecipe
+                    ? "The Client sends encrypted datagrams to the UDP listener on Server B."
+                    : "The Client connects to the public address of Server B through its WaterWall transport listener."}
+                </p>
               </div>
             </div>
             <div className="field-grid">
@@ -1097,15 +1126,19 @@ function App() {
                   onChange={(event) => setServerAddress(event.target.value)}
                   required
                 />
-                <small>WaterWall mapping: Client / remote-transport / TcpConnector / settings.address. Enter an address reachable from the Client server.</small>
+                <small>WaterWall mapping: Client / remote-transport / {connectorNodeType} / settings.address. Enter an address reachable from the Client server.</small>
               </label>
             </div>
 
             <div className="form-section-title local-section">
               <span className="step-number">2</span>
               <div>
-                <h3>Server B / remote-entry — TcpListener</h3>
-                <p>This TcpListener accepts the encrypted transport connection from the Client. Its port is also the destination port used by the Client connector.</p>
+                <h3>Server B / remote-entry — {listenerNodeType}</h3>
+                <p>
+                  {isUdpRecipe
+                    ? "This UDP listener receives the encrypted datagrams from the Client. Its port is also the destination port used by the Client connector."
+                    : "This TCP listener accepts the encrypted transport connection from the Client. Its port is also the destination port used by the Client connector."}
+                </p>
               </div>
             </div>
             <div className="field-grid">
@@ -1118,7 +1151,7 @@ function App() {
                   onChange={(event) => setServerListenAddress(event.target.value)}
                   required
                 />
-                <small>WaterWall mapping: Server / remote-entry / TcpListener / settings.address. Choose a wildcard address or an IP assigned to Server B.</small>
+                <small>WaterWall mapping: Server / remote-entry / {listenerNodeType} / settings.address. Choose a wildcard address or an IP assigned to Server B.</small>
               </label>
               <label className="field">
                 <span>WaterWall listener port on Server B</span>
@@ -1132,15 +1165,19 @@ function App() {
                   onChange={(event) => setServerPort(event.target.value)}
                   required
                 />
-                <small>WaterWall mapping: Server / remote-entry / TcpListener / settings.port. The Client / remote-transport / TcpConnector uses this same port.</small>
+                <small>WaterWall mapping: Server / remote-entry / {listenerNodeType} / settings.port. The Client / remote-transport / {connectorNodeType} uses this same port.</small>
               </label>
             </div>
 
             <div className="form-section-title local-section">
               <span className="step-number">3</span>
               <div>
-                <h3>Server B / local-service — TcpConnector</h3>
-                <p>After decrypting the tunnel traffic, Server B connects to the final service at this address and port.</p>
+                <h3>Server B / local-service — {connectorNodeType}</h3>
+                <p>
+                  {isUdpRecipe
+                    ? "After decrypting each datagram, Server B forwards it to the final UDP service at this address and port."
+                    : "After decrypting the tunnel traffic, Server B connects to the final service at this address and port."}
+                </p>
               </div>
             </div>
             <div className="field-grid">
@@ -1153,7 +1190,7 @@ function App() {
                   onChange={(event) => setDestinationAddress(event.target.value)}
                   required
                 />
-                <small>WaterWall mapping: Server / local-service / TcpConnector / settings.address. Enter the actual service destination; wildcard bind addresses are not valid connector destinations.</small>
+                <small>WaterWall mapping: Server / local-service / {connectorNodeType} / settings.address. Enter the actual service destination; wildcard bind addresses are not valid connector destinations.</small>
               </label>
               <label className="field">
                 <span>Final service port</span>
@@ -1162,20 +1199,24 @@ function App() {
                   type="number"
                   min="1"
                   max="65535"
-                  placeholder="TCP port where the final service listens"
+                  placeholder={`${transportLabel} port where the final service listens`}
                   value={destinationPort}
                   onChange={(event) => setDestinationPort(event.target.value)}
                   required
                 />
-                <small>WaterWall mapping: Server / local-service / TcpConnector / settings.port. This can match the Client listener port when that is your intended forwarding setup.</small>
+                <small>WaterWall mapping: Server / local-service / {connectorNodeType} / settings.port. This can match the Client listener port when that is your intended forwarding setup.</small>
               </label>
             </div>
 
             <div className="form-section-title local-section">
               <span className="step-number">4</span>
               <div>
-                <h3>Client / local-entry — TcpListener</h3>
-                <p>This TcpListener accepts connections from users or applications on the Client server.</p>
+                <h3>Client / local-entry — {listenerNodeType}</h3>
+                <p>
+                  {isUdpRecipe
+                    ? "This UDP listener receives datagrams sent by users or applications to the Client server."
+                    : "This TCP listener accepts connections from users or applications on the Client server."}
+                </p>
               </div>
             </div>
             <div className="field-grid">
@@ -1188,7 +1229,7 @@ function App() {
                   onChange={(event) => setClientListenAddress(event.target.value)}
                   required
                 />
-                <small>WaterWall mapping: Client / local-entry / TcpListener / settings.address. Choose a wildcard address or an IP assigned to the Client server.</small>
+                <small>WaterWall mapping: Client / local-entry / {listenerNodeType} / settings.address. Choose a wildcard address or an IP assigned to the Client server.</small>
               </label>
               <label className="field">
                 <span>Client listener port</span>
@@ -1197,15 +1238,21 @@ function App() {
                   type="number"
                   min="1024"
                   max="65535"
-                  placeholder="Public TCP port for users"
+                  placeholder={`Public ${transportLabel} port for users`}
                   value={localPort}
                   onChange={(event) => setLocalPort(event.target.value)}
                   required
                 />
-                <small>WaterWall mapping: Client / local-entry / TcpListener / settings.port. Users and applications connect to this TCP port.</small>
+                <small>WaterWall mapping: Client / local-entry / {listenerNodeType} / settings.port. Users and applications send traffic to this {transportLabel} port.</small>
               </label>
             </div>
 
+            {isUdpRecipe && (
+              <div className="alert warning-alert" role="note">
+                <strong>UDP delivery behavior</strong>
+                <span>UDP does not guarantee delivery, ordering, or retransmission. The selected WaterWall Encryption mode sends one datagram record per packet; oversized datagrams are dropped whole instead of being split.</span>
+              </div>
+            )}
             <div className="alert warning-alert" role="note">
               <strong>Listener exposure</strong>
               <span>Any listener bound to all interfaces may be reachable from the internet. Configure host and provider firewalls deliberately. Restrict the WaterWall transport port to the Client server where practical.</span>

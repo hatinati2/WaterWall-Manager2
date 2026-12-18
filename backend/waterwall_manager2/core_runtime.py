@@ -295,10 +295,27 @@ class CoreRuntime:
         if not isinstance(client_nodes, list) or not isinstance(server_nodes, list):
             return None
 
-        client_listeners = [node for node in client_nodes if isinstance(node, Mapping) and node.get("type") == "TcpListener"]
-        server_listeners = [node for node in server_nodes if isinstance(node, Mapping) and node.get("type") == "TcpListener"]
-        client_connectors = [node for node in client_nodes if isinstance(node, Mapping) and node.get("type") == "TcpConnector"]
-        server_connectors = [node for node in server_nodes if isinstance(node, Mapping) and node.get("type") == "TcpConnector"]
+        transport = recipe_info.get("transport", "tcp")
+        if transport not in {"tcp", "udp"}:
+            return None
+        listener_type = "UdpListener" if transport == "udp" else "TcpListener"
+        connector_type = "UdpConnector" if transport == "udp" else "TcpConnector"
+        client_listeners = [
+            node for node in client_nodes
+            if isinstance(node, Mapping) and node.get("type") == listener_type
+        ]
+        server_listeners = [
+            node for node in server_nodes
+            if isinstance(node, Mapping) and node.get("type") == listener_type
+        ]
+        client_connectors = [
+            node for node in client_nodes
+            if isinstance(node, Mapping) and node.get("type") == connector_type
+        ]
+        server_connectors = [
+            node for node in server_nodes
+            if isinstance(node, Mapping) and node.get("type") == connector_type
+        ]
         if not all(len(items) == 1 for items in (
             client_listeners,
             server_listeners,
