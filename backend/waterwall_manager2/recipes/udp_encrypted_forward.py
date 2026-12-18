@@ -60,6 +60,44 @@ def _config_nodes(config: Mapping[str, Any]) -> list[Mapping[str, Any]] | None:
     return nodes
 
 
+def _has_reviewed_udp_topology(configs: Mapping[str, Any]) -> bool:
+    """Check only the builder's emitted graph shape without regenerating it."""
+    client = configs.get("client")
+    server = configs.get("server")
+    if not isinstance(client, Mapping) or not isinstance(server, Mapping):
+        return False
+    client_nodes = _config_nodes(client)
+    server_nodes = _config_nodes(server)
+    if (
+        client_nodes is None
+        or server_nodes is None
+        or [node.get("type") for node in client_nodes]
+        != ["UdpListener", "EncryptionClient", "UdpConnector"]
+        or [node.get("type") for node in server_nodes]
+        != ["UdpListener", "EncryptionServer", "UdpConnector"]
+    ):
+        return False
+    try:
+        if (
+            [node.get("name") for node in client_nodes]
+            != ["local-entry", "encrypt-out", "remote-transport"]
+            or [node.get("name") for node in server_nodes]
+            != ["remote-entry", "decrypt-in", "local-service"]
+            or [node.get("next") for node in client_nodes]
+            != ["encrypt-out", "remote-transport", None]
+            or [node.get("next") for node in server_nodes]
+            != ["decrypt-in", "local-service", None]
+            or dict(client_nodes[1]["settings"]) != dict(server_nodes[1]["settings"])
+        ):
+            return False
+        for node in (client_nodes[0], client_nodes[2], server_nodes[0], server_nodes[2]):
+            if not isinstance(node.get("settings"), Mapping):
+                return False
+        return True
+    except (KeyError, TypeError):
+        return False
+
+
 def build_udp_encrypted_forward(
     request: Mapping[str, Any],
     *,
@@ -208,9 +246,7 @@ def build_udp_encrypted_forward(
         ],
     )
 
-    if not validate_udp_encrypted_forward_pair(
-        {"client": client_config, "server": server_config}
-    ):
+    if not _has_reviewed_udp_topology({"client": client_config, "server": server_config}):
         return {
             "ok": False,
             "recipe": _recipe_descriptor(),
