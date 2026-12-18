@@ -16,7 +16,7 @@ Use only fresh test hosts that do not carry production traffic. Do not run this 
 - Administrator access to both panels through trusted source IPs or a private VPN. The panel URL remains direct HTTP by IP; HTTP does not encrypt credentials or session cookies.
 - A controlled network path from Server A to the selected WaterWall listener on Server B.
 - A controlled network path from Server B to Server A's existing panel TCP port for the WebSocket pairing exchange. Pairing reuses the panel's selected port and private path; it does not add a listener port.
-- A test-only TCP port selected by the operator on each endpoint. Listener ports must be in the supported unprivileged range.
+- Test-only TCP and/or UDP ports selected by the operator for each Recipe under test. Listener ports must be in the supported unprivileged range.
 - A private transfer channel for the partner package. The package contains shared encryption material and must not be uploaded to a public issue or repository.
 
 Manager 2 does not open firewall ports or change routes. Before testing, an operator must make only the selected WaterWall listener reachable from Server A, preferably allowing only Server A's source address. Keep both management panel ports restricted to administrator source IPs.
@@ -107,7 +107,71 @@ After completing the standard Recipe test:
 
 Both sides must use the same Recipe. The partner package generated for one Recipe must not be reused for another.
 
+## Test encrypted UDP forwarding
+
+Run this section on the same two disposable hosts after the TCP/Mux checks, or as a separate clean test after removing the previous Recipe from both panels.
+
+### Prepare a loopback-only UDP echo service on Server B
+
+The UDP helper is included at:
+
+`/opt/waterwall-manager2/source/scripts/tests/udp_payload_probe.py`
+
+Choose an explicit IPv4 or IPv6 loopback address and a free UDP service port on Server B. The helper rejects non-loopback bind addresses, so the temporary echo service cannot be exposed on a public interface.
+
+On Server B, enter the values you selected and start the service in a dedicated terminal:
+
+~~~bash
+UDP_PROBE_SCRIPT='/opt/waterwall-manager2/source/scripts/tests/udp_payload_probe.py'
+UDP_ECHO_BIND_ADDRESS='<chosen loopback address>'
+UDP_ECHO_PORT='<chosen free UDP service port>'
+
+python3 "$UDP_PROBE_SCRIPT" serve \
+  --bind-address "$UDP_ECHO_BIND_ADDRESS" \
+  --port "$UDP_ECHO_PORT"
+~~~
+
+Keep this process running during the test. In the Server B panel, set **Final service address** to the same loopback address and **Final service port** to the selected echo port. Do not use wildcard values such as `0.0.0.0` or `::` as a Connector destination.
+
+### Configure Encrypted UDP forwarding
+
+1. On Server A, open **New Tunnel**, choose local role **Client**, and select **Encrypted UDP forwarding** in **Connection handling**.
+2. Enter the routable address of Server B and choose the UDP transport listener bind address and port on B.
+3. Set **Final service address/port** to the loopback UDP echo service on B.
+4. Choose the UDP Client listener bind address and port on A. A loopback bind on A is suitable when the probe runs locally on A.
+5. Apply the Client side on A, download the partner package and transfer it privately to B.
+6. Import the package in the Server B panel and confirm that the local Core service reports active on both panels.
+
+The selected WaterWall transport listener on B is UDP for this Recipe. Make only that selected UDP port reachable from Server A, preferably restricted to A's source address. Manager 2 does not open firewall rules automatically. Pairing continues to use the existing TCP panel listener; it does not use this UDP transport port.
+
+### Probe the UDP Client listener
+
+On Server A, run the UDP helper against the Client listener address and port selected in the panel. Every address and port below is an explicit operator input:
+
+~~~bash
+UDP_PROBE_SCRIPT='/opt/waterwall-manager2/source/scripts/tests/udp_payload_probe.py'
+CLIENT_UDP_ADDRESS='<Client UDP listener address reachable from this process on A>'
+CLIENT_UDP_PORT='<Client UDP listener port selected on A>'
+TEST_DATAGRAMS='<number of binary datagrams to send>'
+TEST_PAYLOAD_BYTES='<payload bytes per binary datagram, within the tested limit>'
+
+python3 "$UDP_PROBE_SCRIPT" probe \
+  --target-address "$CLIENT_UDP_ADDRESS" \
+  --target-port "$CLIENT_UDP_PORT" \
+  --datagrams "$TEST_DATAGRAMS" \
+  --payload-bytes "$TEST_PAYLOAD_BYTES" \
+  --timeout-seconds '<timeout in seconds>' \
+  --retries '<number of probe retries>'
+~~~
+
+The probe always sends one empty datagram as well as the requested uniquely tagged binary datagrams. It compares every returned datagram byte-for-byte, counts retries and duplicate echoes, and prints PASS only when each expected datagram is echoed exactly. Retries belong to the acceptance helper only; they do not add retransmission or delivery guarantees to the WaterWall Recipe. Record both retries used and duplicate echoes.
+
+The reviewed Recipe limits each plaintext datagram to 16,356 bytes. Start with a modest payload (for example, below the path MTU) before testing larger datagrams. Large UDP datagrams may be fragmented or dropped by the network even when they fit the Core frame limit. This Recipe does not split oversized datagrams.
+
+UDP is best-effort: the network may lose, duplicate or reorder datagrams. A successful probe demonstrates the exact roundtrip for the datagrams observed in this test and network path only; it does not establish reliable delivery, ordering, throughput under load or general Internet reachability.
+
 ## Restart and recovery checks
+
 
 On disposable hosts only, restart one local Core service at a time using its own panel's **Restart** control. Wait for the panel to report active, then rerun the payload probe. Repeat on the other host.
 
@@ -119,7 +183,7 @@ The panel's active service state is not, by itself, proof of application traffic
 
 1. Remove the local tunnel from Server A's panel.
 2. Remove the local tunnel from Server B's panel.
-3. Stop the temporary echo service with Ctrl+C.
+3. Stop the temporary TCP and/or UDP echo service(s) with Ctrl+C.
 4. Delete the transferred partner-package file from both hosts and from any temporary transfer location.
 5. In Server A, select **Forget on this server** for Server B, then repeat in Server B for Server A. Confirm that both **Paired servers** lists are empty.
 6. Confirm that the selected test listeners are no longer active.
@@ -132,8 +196,8 @@ Record only non-secret evidence:
 - Manager 2 commit/version and installed Core version on each host.
 - Architecture of each host.
 - Recipe tested.
-- Number of concurrent connections and payload size.
-- Whether exact payload roundtrip passed before and after each restart.
+- For TCP/Mux: number of concurrent connections and payload size. For UDP: number of datagrams, payload size, probe retries used, and duplicate echoes observed.
+- Whether exact TCP payload or UDP datagram roundtrip passed before and after each restart.
 - Whether the controlled stop/recovery test behaved as expected.
 - Any provider/network limitations encountered.
 
