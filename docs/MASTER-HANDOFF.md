@@ -1048,3 +1048,45 @@ PR in progress: feat/forget-paired-server.
 - The panel requires explicit confirmation and explains that the peer record on the other Manager remains until separately forgotten there.
 - Forget does not stop Core, remove tunnel files, revoke remote credentials or change firewall/network/systemd state.
 - Tests verify local-only removal, preservation of the other Manager's record, idempotent not-found behavior and invalid identifier rejection.
+
+
+
+---
+
+## Verified main snapshot — 2026-12-18 (supersedes older in-progress notes above)
+
+**Repository:** `hatinati2/WaterWall-Manager2`  
+**Verified `main` commit:** `7bc8437b838bb2d91c545952c0626d39ce074a3f`  
+**Latest merged feature:** [PR #16 — local Forget control for paired servers](https://github.com/hatinati2/WaterWall-Manager2/pull/16)  
+**Latest observed CI:** [workflow 50179705904](https://github.com/hatinati2/WaterWall-Manager2/actions/runs/50179705904) — backend-tests, frontend-build and installer-smoke all completed successfully.  
+**Open PRs at this review:** none.
+
+### What is merged and available on main
+
+- PR #8 introduced the modular Recipe engine and the `tcp.mux-encrypted-forward` Recipe. The two executable tunnel Recipes are **Encrypted TCP forwarding** and **Mux + Encryption**. WaterWall Encryption and Mux are marked ready in the module catalog.
+- TLS remains integration-pending until Manager 2 has secure certificate/private-key provisioning, storage, backup and partner-package handling. Half-Duplex remains integration-pending until two independent directional carrier paths and their paired references can be represented and validated. Core nodes being available does not make these Manager 2 Recipes executable.
+- PR #9 added **Current tunnel** details, edit and safe local removal. A Manager 2 installation still manages only one local tunnel configuration at a time. Removal affects only the local installation; the peer tunnel must be changed or removed separately.
+- PRs #12–#15 added signed one-time pairing invitations, invitation-bound Noise-protected WebSocket identity exchange over the existing panel listener, reciprocal peer identity persistence, independent fingerprint confirmation, two-process CI coverage and English/Persian acceptance documentation.
+- PR #16 added **Forget on this server**. It removes only the selected remote public identity from the local peer registry. It does not notify the remote Manager, revoke credentials, stop Core, remove tunnel files, or change firewall/network/systemd state. To clear both peer records, repeat Forget in both panels. Forget is not tunnel removal.
+- Partner-package transfer/import remains a separate user-mediated process. Pairing does not deploy Core configuration or grant SSH, shell, or remote service-control access.
+- The panel remains direct HTTP by IP at `http://SERVER_IP:PORT/PRIVATE_PATH/`. Do not add a mandatory HTTPS/domain/DNS/reverse-proxy requirement. HTTP is plaintext; restrict access to trusted source IPs or a VPN. The installer does not open firewall ports.
+- All product UI, installer, logs, notifications, validation errors and generated text remain English-only/LTR. Persian belongs only in `docs/fa/`.
+- All listener bind addresses and ports remain operator-selected. Do not introduce fixed public listener ports or addresses in product behavior.
+
+### Current evidence and its limits
+
+- Workflow `50179705904` passed all three jobs on the PR #16 merge commit.
+- CI exercises two independent Manager 2 HTTP processes and two official WaterWall Core processes on one disposable runner using loopback. It verifies invitation creation/preview, wrong fingerprint rejection, the invitation-bound Noise exchange, reciprocal peer identity persistence, replay rejection, local-only Forget (including preserving the other Manager's record), partner-package import, exact binary TCP application payload, restart/stop and sanitized Diagnostics.
+- This CI is not a two-independent-VPS/public-Internet/provider-firewall acceptance test. The documented disposable two-host runbook has not yet been executed on two independent hosts. Do not claim that it has.
+- The owner previously reported that the existing tunnel worked on the two live VPS installations after manually running the panel updater. This is owner-reported operational feedback, not independent remote verification and not evidence for the newer Pairing or Mux Recipe on those VPSs.
+- No assistant action has deployed to either live VPS or changed firewall, NAT, routes, sysctl, interfaces or network state.
+
+### Immediate next milestone
+
+1. Execute the current `docs/TWO-HOST-ACCEPTANCE.md` procedure on **two separate disposable hosts** and record only non-secret evidence for both standard encrypted TCP and Mux + Encryption. Never substitute the owner's live VPSs without separate authorization naming the exact hosts and actions.
+2. Only after that, decide which new beginner-facing Recipe to add next. Audit the selected topology against the exact pinned Core source/version, implement its matched Client/Server generator and partner-package validation, add Core payload tests, and publish its Persian guide. Do not expose a generic Node graph editor to ordinary users.
+3. Multi-tunnel-per-host, Agent deployment, TLS, Half-Duplex, UDP, proxy/VLESS/VMess/Trojan, WireGuard/TUN, reverse and multipath Recipes remain separate future milestones; do not imply they are present merely because related Core nodes exist.
+
+### Documentation consistency note
+
+Earlier sections of this file and some older README paragraphs described the modular engine, pairing or Forget as in-progress. Treat this dated snapshot plus the current source, workflow and Recipe catalog as authoritative where historical notes conflict. The documentation synchronization change also updates the two-host runbooks and Persian model index to reflect the merged state.
